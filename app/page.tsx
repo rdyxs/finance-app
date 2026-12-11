@@ -137,6 +137,32 @@ dataRef.current = d;
     const ch = supabase.channel("app").on("postgres_changes", { event: "*", schema: "public", table: "app_data" }, () => load()).subscribe();
     return () => { supabase.removeChannel(ch); };
   }, []);
+    // AUTO REFRESH PAS BALIK KE APP / BALIK KE DASHBOARD
+  useEffect(() => {
+    const refresh = async () => {
+      try {
+        const { data } = await supabase.from("app_data").select("*").eq("id", 1).single();
+        if (data?.data) {
+          const d = data.data;
+          dataRef.current = d;
+          if (d.allUsers) setAllUsers(d.allUsers);
+          if (d.tokos) setTokos(d.tokos);
+          if (d.akuns) setAkuns(d.akuns);
+          if (d.kategoris) setKategoris(d.kategoris);
+          if (d.transaksi) setTransaksi(d.transaksi);
+          if (d.memos) setMemos(d.memos);
+        }
+      } catch (e) {}
+    };
+    const onFocus = () => refresh();
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   // SIMPAN KE SUPABASE - SETIAP ADA PERUBAHAN DATA
   async function simpanKeSupabase(dataBaru: any) {
