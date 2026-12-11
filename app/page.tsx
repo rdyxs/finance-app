@@ -232,8 +232,30 @@ dataRef.current = d;
     );
   }
 
-  function login() {
-    const u = allUsers.find((x) => x.email === email && x.pass === password);
+  async function login() {
+  try {
+    const { data } = await supabase.from("app_data").select("*").eq("id", 1).single();
+    if (data?.data) {
+      const d = data.data;
+      dataRef.current = d;
+      if (d.allUsers) setAllUsers(d.allUsers);
+      if (d.tokos) setTokos(d.tokos);
+      if (d.akuns) setAkuns(d.akuns);
+      if (d.kategoris) setKategoris(d.kategoris);
+      if (d.transaksi) setTransaksi(d.transaksi);
+      if (d.memos) setMemos(d.memos);
+      const u = d.allUsers?.find((x: any) => x.email === email && x.pass === password);
+      if (u) {
+        if (rememberMe) { try { localStorage.setItem("remember_email", email); localStorage.setItem("remember_pass", password); } catch (e) {} }
+        else { try { localStorage.removeItem("remember_email"); localStorage.removeItem("remember_pass"); } catch (e) {} }
+        setUser(u);
+        const t = (d.tokos || tokos).find((tt: any) => tt.akses.includes(u.email));
+        if (t) setTokoIdAktif(t.id);
+        return;
+      } else { alert("Email / Password salah!"); return; }
+    }
+  } catch (e) {}
+  const u = allUsers.find((x) => x.email === email && x.pass === password);
     if (u) {
       if (rememberMe) { try { localStorage.setItem("remember_email", email); localStorage.setItem("remember_pass", password); } catch (e) {} }
       else { try { localStorage.removeItem("remember_email"); localStorage.removeItem("remember_pass"); } catch (e) {} }
