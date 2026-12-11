@@ -141,10 +141,12 @@ export default function Home() {
   async function simpanKeSupabase(dataBaru: any) {
     try { await supabase.from("app_data").upsert({ id: 1, data: dataBaru }); } catch (e) {}
   }
+    const dataRef = useRef<any>(null);
+  if (!dataRef.current) dataRef.current = { allUsers, tokos, akuns, kategoris, transaksi, memos };
   function syncData(patch: any) {
-    const baru = { allUsers, tokos, akuns, kategoris, transaksi, memos, ...patch };
-    simpanKeSupabase(baru);
-    return baru;
+    dataRef.current = { ...dataRef.current, ...patch };
+    simpanKeSupabase(dataRef.current);
+    return dataRef.current;
   }
   function updateAllUsers(v: any[]) { setAllUsers(v); syncData({ allUsers: v }); }
   function updateTokos(v: any[]) { setTokos(v); syncData({ tokos: v }); }
