@@ -115,7 +115,8 @@ export default function Home() {
       try {
         const { data } = await supabase.from("app_data").select("*").eq("id", 1).single();
         if (data?.data) {
-          const d = data.data;
+const d = data.data;
+dataRef.current = d;
           if (d.allUsers) setAllUsers(d.allUsers);
           if (d.tokos) setTokos(d.tokos);
           if (d.akuns) setAkuns(d.akuns);
@@ -139,8 +140,33 @@ export default function Home() {
 
   // SIMPAN KE SUPABASE - SETIAP ADA PERUBAHAN DATA
   async function simpanKeSupabase(dataBaru: any) {
-    try { await supabase.from("app_data").upsert({ id: 1, data: dataBaru }); } catch (e) {}
-  }
+  try {
+    const { data: latestRow } = await supabase.from("app_data").select("data").eq("id", 1).single();
+    let dataUntukSimpan = dataBaru;
+    if (latestRow?.data) {
+      const latest = latestRow.data;
+      const gabung = (lama: any, baru: any, kunci: string) => {
+        const map = new Map();
+        (lama || []).forEach((x: any) => map.set(x[kunci], x));
+        (baru || []).forEach((x: any) => map.set(x[kunci], x));
+        return Array.from(map.values());
+      };
+      if (JSON.stringify(dataRef.current) !== JSON.stringify(latest)) {
+        dataUntukSimpan = {
+          ...latest, ...dataBaru,
+          transaksi: gabung(latest.transaksi, dataBaru.transaksi, 'id'),
+          akuns: gabung(latest.akuns, dataBaru.akuns, 'id'),
+          tokos: gabung(latest.tokos, dataBaru.tokos, 'id'),
+          allUsers: gabung(latest.allUsers, dataBaru.allUsers, 'email'),
+          kategoris: gabung(latest.kategoris, dataBaru.kategoris, 'nama'),
+          memos: gabung(latest.memos, dataBaru.memos, 'id'),
+        };
+      }
+    }
+    dataRef.current = dataUntukSimpan;
+    await supabase.from("app_data").upsert({ id: 1, data: dataUntukSimpan });
+  } catch (e) {}
+}
     const dataRef = useRef<any>(null);
   if (!dataRef.current) dataRef.current = { allUsers, tokos, akuns, kategoris, transaksi, memos };
   function syncData(patch: any) {
