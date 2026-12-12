@@ -167,6 +167,7 @@ dataRef.current = d;
 
   // SIMPAN KE SUPABASE - SETIAP ADA PERUBAHAN DATA
   async function simpanKeSupabase(dataBaru: any) {
+        if (!sudahLoad.current) return;
   try {
     const { data: latestRow } = await supabase.from("app_data").select("data").eq("id", 1).single();
     let dataUntukSimpan = dataBaru;
