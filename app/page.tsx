@@ -108,7 +108,7 @@ export default function Home() {
   const [filterJenis, setFilterJenis] = useState("");
   const [centangHapusSemua, setCentangHapusSemua] = useState(false);
   const [tokoIdAktif, setTokoIdAktif] = useState(1);
-
+  const sudahLoad = useRef(false);
   // LOAD DARI SUPABASE PAS BUKA
   useEffect(() => {
     async function load() {
@@ -117,6 +117,7 @@ export default function Home() {
         if (data?.data) {
 const d = data.data;
 dataRef.current = d;
+              sudahLoad.current = true;
           if (d.allUsers) setAllUsers(d.allUsers);
           if (d.tokos) setTokos(d.tokos);
           if (d.akuns) setAkuns(d.akuns);
