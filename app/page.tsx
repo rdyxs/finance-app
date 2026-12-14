@@ -125,8 +125,7 @@ dataRef.current = d;
           if (d.transaksi) setTransaksi(d.transaksi);
           if (d.memos) setMemos(d.memos);
         }
-        const { data: b } = await supabase.from("branding").select("*").eq("id", 1).single();
-        if (b) { setBranding({ logo: b.logo || "", judul: b.judul || "", teks: b.teks || "" }); setFormJudul(b.judul || ""); setFormTeks(b.teks || ""); }
+        if (d?.branding) { setBranding({ logo: d.branding.logo || "", judul: d.branding.judul || "", teks: d.branding.teks || "" }); setFormJudul(d.branding.judul || ""); setFormTeks(d.branding.teks || ""); }
         const savedEmail = localStorage.getItem("remember_email");
         const savedPass = localStorage.getItem("remember_pass");
         if (savedEmail && savedPass) { setEmail(savedEmail); setPassword(savedPass); setRememberMe(true); }
@@ -311,14 +310,14 @@ dataRef.current = d;
       const dataUrl = String(reader.result);
       const b = { ...branding, logo: dataUrl };
       setBranding(b);
-      try { await supabase.from("branding").upsert({ id: 1, logo: b.logo, judul: b.judul, teks: b.teks }); } catch (e) {}
+      const _db = { ...dataRef.current, branding: b }; dataRef.current = _db; try { await supabase.from("app_data").upsert({ id: 1, data: _db }); } catch (e) {}
     };
     reader.readAsDataURL(file);
   }
   async function simpanBranding() {
     const b = { logo: branding.logo, judul: formJudul, teks: formTeks };
     setBranding(b);
-    try { await supabase.from("branding").upsert({ id: 1, logo: b.logo, judul: b.judul, teks: b.teks }); } catch (e) {}
+    const _db = { ...dataRef.current, branding: b }; dataRef.current = _db; try { await supabase.from("app_data").upsert({ id: 1, data: _db }); } catch (e) {}
     alert("Logo, Judul & Teks berhasil disimpan! Berlaku di semua HP.");
   }
   function simpanMemo() {
@@ -478,13 +477,13 @@ dataRef.current = d;
           <label style={{ fontSize: 13, fontWeight: 700 }}>Logo - Upload Gambar</label>
           <input ref={fileRef} type="file" accept="image/*" onChange={handleUploadLogo} style={{ display: "none" }} />
           <button onClick={() => fileRef.current?.click()} style={{ width: "100%", padding: 12, margin: "5px 0 10px", borderRadius: 8, border: "1px dashed #3b82f6", background: "white", fontWeight: 700, cursor: "pointer" }}>📷 Upload Logo</button>
-          {branding.logo && <button onClick={async () => { const b = { ...branding, logo: "" }; setBranding(b); try { await supabase.from("branding").upsert({ id: 1, logo: "", judul: b.judul, teks: b.teks }); } catch (e) {} }} style={{ width: "100%", padding: 8, border: "none", background: "transparent", color: "red", marginBottom: 10 }}>Hapus Logo</button>}
+          {branding.logo && <button onClick={async () => { const b = { ...branding, logo: "" }; setBranding(b); const _db3 = { ...dataRef.current, branding: b }; dataRef.current = _db3; try { await supabase.from("app_data").upsert({ id: 1, data: _db3 }); } catch (e) {} }} style={{ width: "100%", padding: 8, border: "none", background: "transparent", color: "red", marginBottom: 10 }}>Hapus Logo</button>}
           <label style={{ fontSize: 13, fontWeight: 700 }}>Nama Judul (di samping kanan Logo)</label>
           <input value={formJudul} onChange={(e) => setFormJudul(e.target.value)} placeholder="Contoh: Keuangan Toko" style={{ width: "100%", padding: 12, margin: "5px 0 10px", borderRadius: 8, border: "1px solid #ddd", boxSizing: "border-box" }} />
           <label style={{ fontSize: 13, fontWeight: 700 }}>Teks (di bawah Logo & Judul)</label>
           <input value={formTeks} onChange={(e) => setFormTeks(e.target.value)} placeholder="Contoh: Selamat datang, silahkan login" style={{ width: "100%", padding: 12, margin: "5px 0 10px", borderRadius: 8, border: "1px solid #ddd", boxSizing: "border-box" }} />
           <button onClick={simpanBranding} style={{ width: "100%", padding: 12, background: "black", color: "white", border: "none", borderRadius: 8, fontWeight: 700 }}>Simpan Logo, Judul & Teks</button>
-          <button onClick={async () => { setFormJudul(""); setFormTeks(""); setBranding({ logo: "", judul: "", teks: "" }); try { await supabase.from("branding").upsert({ id: 1, logo: "", judul: "", teks: "" }); } catch (e) {} }} style={{ width: "100%", padding: 10, border: "none", background: "transparent", color: "red" }}>Kosongkan Lagi</button>
+          <button onClick={async () => { setFormJudul(""); setFormTeks(""); setBranding({ logo: "", judul: "", teks: "" }); const _db4 = { ...dataRef.current, branding: { logo: "", judul: "", teks: "" } }; dataRef.current = _db4; try { await supabase.from("app_data").upsert({ id: 1, data: _db4 }); } catch (e) {} }} style={{ width: "100%", padding: 10, border: "none", background: "transparent", color: "red" }}>Kosongkan Lagi</button>
         </div>
         <button onClick={() => setMode("")} style={{ width: "100%", padding: 15, background: "#FACC15", color: "black", border: "none", borderRadius: 10, marginTop: 20, fontSize: 16, fontWeight: 700, cursor: "pointer" }}>← Kembali ke Dashboard</button>
         <Kalkulator />
@@ -678,7 +677,7 @@ dataRef.current = d;
   return (
     <div style={{ padding: 20, fontFamily: "sans-serif", maxWidth: 700, margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <b style={{ fontSize: 19, fontWeight: 800 }}>{user.email}</b>
+        <b style={{ fontSize: 19, fontWeight: 800 }}>{user.nama || user.email}</b>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {isAdmin && (
             <button onClick={() => setMode("pengaturanBranding")} title="Pengaturan Logo, Judul & Teks" style={{ width: 42, height: 42, borderRadius: "50%", border: "2px solid #3b82f6", background: "white", overflow: "hidden", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>
