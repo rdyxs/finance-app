@@ -2,7 +2,8 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 
-export default function KelolaUser({ currentUser }) {
+export default function KelolaUser(props) {
+  const { currentUser, onMenu } = props
   const [users, setUsers] = useState([])
   const [tokos, setTokos] = useState([])
   const [nama, setNama] = useState('')
@@ -89,9 +90,12 @@ export default function KelolaUser({ currentUser }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 600, margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <h3 style={{ margin: 0 }}>👥 Kelola User</h3>
-        {allowAdd && !showForm && <button onClick={bukaTambah} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold' }}>+ Tambah User</button>}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+        <h3 style={{ margin: 0, color: '#1d4ed8', fontWeight: '800' }}>👥 Kelola User</h3>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => { if (onMenu) onMenu('toko') }} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold' }}>🏪 Kelola Toko</button>
+          {allowAdd && !showForm && <button onClick={bukaTambah} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold' }}>+ Tambah User</button>}
+        </div>
       </div>
 
       {!allowAdd && !allowEdit && <div style={{ background: '#fef3c7', padding: 10, borderRadius: 8, fontSize: 13, marginBottom: 12 }}>👀 Kamu hanya bisa melihat daftar user.</div>}
