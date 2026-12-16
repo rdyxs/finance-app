@@ -1,13 +1,13 @@
 "use client"
 import { useState } from 'react'
-import Login from '../src/pages/Login'
-import Dashboard from '../src/pages/Dashboard'
-import Transaksi from '../src/pages/Transaksi'
-import Akun from '../src/pages/Akun'
-import Kategori from '../src/pages/Kategori'
-import Memo from '../src/pages/Memo'
-import KelolaToko from '../src/pages/KelolaToko'
-import KelolaUser from '../src/pages/KelolaUser'
+import Login from '../src/screens/Login'
+import Dashboard from '../src/screens/Dashboard'
+import Transaksi from '../src/screens/Transaksi'
+import Akun from '../src/screens/Akun'
+import Kategori from '../src/screens/Kategori'
+import Memo from '../src/screens/Memo'
+import KelolaToko from '../src/screens/KelolaToko'
+import KelolaUser from '../src/screens/KelolaUser'
 
 export default function Home() {
   const [user, setUser] = useState<any>(null)
