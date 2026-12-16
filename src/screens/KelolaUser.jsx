@@ -10,6 +10,7 @@ export default function KelolaUser({ currentUser }) {
   const [password, setPassword] = useState('')
   const [tokoId, setTokoId] = useState('')
   const [editId, setEditId] = useState(null)
+  const [showForm, setShowForm] = useState(false)
   const [menus, setMenus] = useState(['dashboard','transaksi','memo'])
   const [canAdd, setCanAdd] = useState(false)
   const [canEdit, setCanEdit] = useState(false)
@@ -36,6 +37,13 @@ export default function KelolaUser({ currentUser }) {
   function resetForm() {
     setNama(''); setEmail(''); setPassword(''); setTokoId(''); setEditId(null)
     setMenus(['dashboard','transaksi','memo']); setCanAdd(false); setCanEdit(false); setCanDelete(false)
+    setShowForm(false)
+  }
+
+  function bukaTambah() {
+    resetForm()
+    setShowForm(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   async function simpan(e) {
@@ -65,6 +73,7 @@ export default function KelolaUser({ currentUser }) {
     setEditId(u.id); setNama(u.nama); setEmail(u.email || ''); setPassword(''); setTokoId(u.toko_id || '')
     setMenus(u.allowed_menus || ['dashboard','transaksi','memo'])
     setCanAdd(!!u.can_add_user); setCanEdit(!!u.can_edit_user); setCanDelete(!!u.can_delete_user)
+    setShowForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -80,10 +89,14 @@ export default function KelolaUser({ currentUser }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 600, margin: '0 auto' }}>
-      <h3>👥 Kelola User</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <h3 style={{ margin: 0 }}>👥 Kelola User</h3>
+        {allowAdd && !showForm && <button onClick={bukaTambah} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold' }}>+ Tambah User</button>}
+      </div>
+
       {!allowAdd && !allowEdit && <div style={{ background: '#fef3c7', padding: 10, borderRadius: 8, fontSize: 13, marginBottom: 12 }}>👀 Kamu hanya bisa melihat daftar user.</div>}
 
-      {(allowAdd || (allowEdit && editId)) && (
+      {showForm && (allowAdd || (allowEdit && editId)) && (
       <form onSubmit={simpan} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
         <b>{editId ? 'Edit User' : 'Tambah User'}</b>
         <input placeholder="Nama *" value={nama} onChange={e => setNama(e.target.value)} style={input} />
