@@ -55,7 +55,6 @@ export default function KelolaUser(props) {
     if (!nama.trim() || (!editId && !password.trim())) { alert('Nama & Password wajib'); return }
     let finalEmail = email.trim().toLowerCase()
     if (!finalEmail) finalEmail = nama.trim().toLowerCase().replace(/\s+/g, '') + '@local'
-    // FIX: Edit jangan ubah role, Tambah baru pakai 'kasir' biar lolos check constraint
     const payload = { nama: nama.trim(), email: finalEmail, toko_id: tokoId || null, allowed_menus: menus, can_add_user: canAdd, can_edit_user: canEdit, can_delete_user: canDelete }
     if (!editId) payload.role = 'kasir'
     if (editId) {
@@ -139,7 +138,11 @@ export default function KelolaUser(props) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {users.map(u => (
           <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <div><b>{u.nama}</b> - {u.email}<br/><span style={{ fontSize: 12, color: '#888' }}>Akses: {(u.allowed_menus || []).join(', ')}</span></div>
+            <div>
+              <b>{u.nama}</b> - {u.email}<br />
+              <span style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 'bold' }}>Toko: {tokos.find(t => t.id === u.toko_id)?.nama || '-'}</span><br />
+              <span style={{ fontSize: 12, color: '#888' }}>Akses: {(u.allowed_menus || []).join(', ')}</span>
+            </div>
             <div style={{ display: 'flex', gap: 6 }}>
               {allowEdit && <button onClick={() => mulaiEdit(u)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef' }}>Edit</button>}
               {allowDelete && <button onClick={() => hapus(u.id)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#fee' }}>Hapus</button>}
