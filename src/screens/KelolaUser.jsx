@@ -11,6 +11,7 @@ export default function KelolaUser(props) {
   const [password, setPassword] = useState('')
   const [tokoId, setTokoId] = useState('')
   const [editId, setEditId] = useState(null)
+  const [editRole, setEditRole] = useState('kasir')
   const [showForm, setShowForm] = useState(false)
   const [menus, setMenus] = useState(['dashboard','transaksi','memo'])
   const [canAdd, setCanAdd] = useState(false)
@@ -36,7 +37,7 @@ export default function KelolaUser(props) {
   }
 
   function resetForm() {
-    setNama(''); setEmail(''); setPassword(''); setTokoId(''); setEditId(null)
+    setNama(''); setEmail(''); setPassword(''); setTokoId(''); setEditId(null); setEditRole('kasir')
     setMenus(['dashboard','transaksi','memo']); setCanAdd(false); setCanEdit(false); setCanDelete(false)
     setShowForm(false)
   }
@@ -54,7 +55,9 @@ export default function KelolaUser(props) {
     if (!nama.trim() || (!editId && !password.trim())) { alert('Nama & Password wajib'); return }
     let finalEmail = email.trim().toLowerCase()
     if (!finalEmail) finalEmail = nama.trim().toLowerCase().replace(/\s+/g, '') + '@local'
-    const payload = { nama: nama.trim(), email: finalEmail, role: 'user', toko_id: tokoId || null, allowed_menus: menus, can_add_user: canAdd, can_edit_user: canEdit, can_delete_user: canDelete }
+    // FIX: Edit jangan ubah role, Tambah baru pakai 'kasir' biar lolos check constraint
+    const payload = { nama: nama.trim(), email: finalEmail, toko_id: tokoId || null, allowed_menus: menus, can_add_user: canAdd, can_edit_user: canEdit, can_delete_user: canDelete }
+    if (!editId) payload.role = 'kasir'
     if (editId) {
       if (password.trim()) payload.password = password.trim()
       const { error } = await supabase.from('app_users').update(payload).eq('id', editId)
@@ -71,7 +74,7 @@ export default function KelolaUser(props) {
 
   function mulaiEdit(u) {
     if (!allowEdit) { alert('Kamu nggak punya hak Edit User'); return }
-    setEditId(u.id); setNama(u.nama); setEmail(u.email || ''); setPassword(''); setTokoId(u.toko_id || '')
+    setEditId(u.id); setEditRole(u.role || 'kasir'); setNama(u.nama); setEmail(u.email || ''); setPassword(''); setTokoId(u.toko_id || '')
     setMenus(u.allowed_menus || ['dashboard','transaksi','memo'])
     setCanAdd(!!u.can_add_user); setCanEdit(!!u.can_edit_user); setCanDelete(!!u.can_delete_user)
     setShowForm(true)
