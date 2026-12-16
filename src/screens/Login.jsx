@@ -29,16 +29,13 @@ export default function Login({ onLogin }) {
       .eq('password', cleanPass)
       .or(`email.eq.${cleanId},nama.eq.${cleanId}`)
       .maybeSingle()
-
     if (error) { alert('Supabase Error: ' + error.message); return }
     if (!data) { alert('Nama / Email / password salah'); return }
-
     if (remember) {
       localStorage.setItem('finance_saved_login', JSON.stringify({ loginId: loginId.trim(), password: password.trim() }))
     } else {
       localStorage.removeItem('finance_saved_login')
     }
-    // Simpan session biar refresh nggak logout
     localStorage.setItem('finance_user', JSON.stringify(data))
     onLogin(data)
   }
@@ -54,7 +51,6 @@ export default function Login({ onLogin }) {
           Ingat saya / Remember me
         </label>
         <button style={{ padding: 12, borderRadius: 8, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold' }}>Login</button>
-        <div style={{ fontSize: 12, color: '#888', textAlign: 'center' }}>Bisa pakai Nama: admin / Email: admin@finance.com<br/>Password: 123456</div>
       </form>
     </div>
   )
