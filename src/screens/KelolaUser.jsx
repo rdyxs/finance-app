@@ -9,7 +9,7 @@ export default function KelolaUser(props) {
   const [nama, setNama] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [tokoId, setTokoId] = useState('')
+  const [tokoIds, setTokoIds] = useState([])
   const [editId, setEditId] = useState(null)
   const [editRole, setEditRole] = useState('kasir')
   const [showForm, setShowForm] = useState(false)
@@ -36,8 +36,25 @@ export default function KelolaUser(props) {
     else setMenus([...menus, id])
   }
 
+  function toggleToko(id) {
+    if (tokoIds.includes(id)) setTokoIds(tokoIds.filter(t => t !== id))
+    else setTokoIds([...tokoIds, id])
+  }
+
+  function getUserTokos(u) {
+    if (u.allowed_tokos && u.allowed_tokos.length > 0) return u.allowed_tokos
+    if (u.toko_id) return [u.toko_id]
+    return []
+  }
+
+  function getTokoNames(u) {
+    const ids = getUserTokos(u)
+    if (ids.length === 0) return '-'
+    return ids.map(id => tokos.find(t => t.id === id)?.nama || '?').join(', ')
+  }
+
   function resetForm() {
-    setNama(''); setEmail(''); setPassword(''); setTokoId(''); setEditId(null); setEditRole('kasir')
+    setNama(''); setEmail(''); setPassword(''); setTokoIds([]); setEditId(null); setEditRole('kasir')
     setMenus(['dashboard','transaksi','memo']); setCanAdd(false); setCanEdit(false); setCanDelete(false)
     setShowForm(false)
   }
@@ -55,7 +72,7 @@ export default function KelolaUser(props) {
     if (!nama.trim() || (!editId && !password.trim())) { alert('Nama & Password wajib'); return }
     let finalEmail = email.trim().toLowerCase()
     if (!finalEmail) finalEmail = nama.trim().toLowerCase().replace(/\s+/g, '') + '@local'
-    const payload = { nama: nama.trim(), email: finalEmail, toko_id: tokoId || null, allowed_menus: menus, can_add_user: canAdd, can_edit_user: canEdit, can_delete_user: canDelete }
+    const payload = { nama: nama.trim(), email: finalEmail, toko_id: tokoIds[0] || null, allowed_tokos: tokoIds, allowed_menus: menus, can_add_user: canAdd, can_edit_user: canEdit, can_delete_user: canDelete }
     if (!editId) payload.role = 'kasir'
     if (editId) {
       if (password.trim()) payload.password = password.trim()
@@ -73,7 +90,7 @@ export default function KelolaUser(props) {
 
   function mulaiEdit(u) {
     if (!allowEdit) { alert('Kamu nggak punya hak Edit User'); return }
-    setEditId(u.id); setEditRole(u.role || 'kasir'); setNama(u.nama); setEmail(u.email || ''); setPassword(''); setTokoId(u.toko_id || '')
+    setEditId(u.id); setEditRole(u.role || 'kasir'); setNama(u.nama); setEmail(u.email || ''); setPassword(''); setTokoIds(getUserTokos(u))
     setMenus(u.allowed_menus || ['dashboard','transaksi','memo'])
     setCanAdd(!!u.can_add_user); setCanEdit(!!u.can_edit_user); setCanDelete(!!u.can_delete_user)
     setShowForm(true)
@@ -108,10 +125,14 @@ export default function KelolaUser(props) {
         <input placeholder="Nama *" value={nama} onChange={e => setNama(e.target.value)} style={input} />
         <input placeholder="Email (opsional)" value={email} onChange={e => setEmail(e.target.value)} style={input} />
         <input placeholder={editId ? "Password baru (kosongin kalau nggak ganti)" : "Password *"} type="password" value={password} onChange={e => setPassword(e.target.value)} style={input} />
-        <select value={tokoId} onChange={e => setTokoId(e.target.value)} style={input}>
-          <option value="">Pilih Toko</option>
-          {tokos.map(t => <option key={t.id} value={t.id}>{t.nama}</option>)}
-        </select>
+
+        <div style={{ background: '#f9fafb', padding: 12, borderRadius: 8 }}>
+          <b>Akses Toko:</b>
+          {tokos.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada toko.</div>}
+          {tokos.map(t => (
+            <label key={t.id} style={check}><input type="checkbox" checked={tokoIds.includes(t.id)} onChange={() => toggleToko(t.id)} /> {t.nama}</label>
+          ))}
+        </div>
 
         <div style={{ background: '#f9fafb', padding: 12, borderRadius: 8 }}>
           <b>Akses User:</b>
@@ -140,7 +161,7 @@ export default function KelolaUser(props) {
           <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <div>
               <b>{u.nama}</b> - {u.email}<br />
-              <span style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 'bold' }}>Toko: {tokos.find(t => t.id === u.toko_id)?.nama || '-'}</span><br />
+              <span style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 'bold' }}>Toko: {getTokoNames(u)}</span><br />
               <span style={{ fontSize: 12, color: '#888' }}>Akses: {(u.allowed_menus || []).join(', ')}</span>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
