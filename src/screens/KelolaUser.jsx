@@ -110,8 +110,8 @@ export default function KelolaUser({ currentUser }) {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
-          <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold' }}>{editId ? 'Simpan Edit' : 'Tambah'}</button>
-          <button type="button" onClick={resetForm} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff', minWidth: 90 }}>Batal</button>
+          <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold' }}>Simpan</button>
+          <button type="button" onClick={resetForm} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold' }}>Batal</button>
         </div>
       </form>
       )}
