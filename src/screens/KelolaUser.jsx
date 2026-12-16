@@ -30,7 +30,7 @@ export default function KelolaUser() {
     let finalEmail = email.trim().toLowerCase()
     if (!finalEmail) finalEmail = nama.trim().toLowerCase().replace(/\s+/g, '') + '@local'
     if (editId) {
-      const update: any = { nama: nama.trim(), email: finalEmail, role, toko_id: tokoId || null }
+      const update = { nama: nama.trim(), email: finalEmail, role, toko_id: tokoId || null }
       if (password.trim()) update.password = password.trim()
       const { error } = await supabase.from('app_users').update(update).eq('id', editId)
       if (error) { alert(error.message); return }
@@ -43,12 +43,12 @@ export default function KelolaUser() {
     resetForm(); load()
   }
 
-  function mulaiEdit(u: any) {
+  function mulaiEdit(u) {
     setEditId(u.id); setNama(u.nama); setEmail(u.email || ''); setPassword(''); setRole(u.role); setTokoId(u.toko_id || '')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  async function hapus(id: string) {
+  async function hapus(id) {
     if (!confirm('Hapus user ini?')) return
     await supabase.from('app_users').delete().eq('id', id)
     load()
