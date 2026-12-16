@@ -33,10 +33,8 @@ export default function Kategori(props) {
       if (error) { alert(error.message); return }
       alert('Kategori berhasil di-edit')
     } else {
-      // tipe dikirim 'umum' aja biar nggak error kalau kolomnya wajib, tapi nggak ditampilin lagi
       const { error } = await supabase.from('kategoris').insert([{ nama: nama.trim(), tipe: 'umum' }])
       if (error) {
-        // kalau kolom tipe nggak ada, coba lagi tanpa tipe
         const { error: error2 } = await supabase.from('kategoris').insert([{ nama: nama.trim() }])
         if (error2) { alert(error2.message); return }
       }
@@ -61,6 +59,7 @@ export default function Kategori(props) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
         <h3 style={{ margin: 0, color: '#1d4ed8', fontWeight: '800' }}>📂 Kategori</h3>
         <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => { if (onMenu) onMenu('akun') }} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold' }}>💳 Akun</button>
           {!showForm && <button onClick={bukaTambah} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold' }}>+ Tambah Kategori</button>}
         </div>
       </div>
@@ -85,7 +84,7 @@ export default function Kategori(props) {
               <span style={{ fontSize: 12, color: '#888' }}>{k.created_at ? new Date(k.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</span>
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-              <button onClick={() => mulaiEdit(k)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>Edit</button>
+              <button onClick={() => mulaiEdit(k)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef' }}>Edit</button>
               <button onClick={() => hapus(k.id)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#fee' }}>Hapus</button>
             </div>
           </div>
