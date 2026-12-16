@@ -2,6 +2,16 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 
+const ALL_MENUS = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'transaksi', label: 'Transaksi' },
+  { id: 'memo', label: 'Memo' },
+  { id: 'akun', label: 'Akun' },
+  { id: 'kategori', label: 'Kategori' },
+  { id: 'toko', label: 'Kelola Toko' },
+  { id: 'user', label: 'Kelola User' },
+]
+
 export default function KelolaUser() {
   const [users, setUsers] = useState([])
   const [tokos, setTokos] = useState([])
@@ -11,6 +21,10 @@ export default function KelolaUser() {
   const [role, setRole] = useState('kasir')
   const [tokoId, setTokoId] = useState('')
   const [editId, setEditId] = useState(null)
+  const [menus, setMenus] = useState(['dashboard','transaksi','memo'])
+  const [canAdd, setCanAdd] = useState(false)
+  const [canEdit, setCanEdit] = useState(false)
+  const [canDelete, setCanDelete] = useState(false)
 
   async function load() {
     const { data: u } = await supabase.from('app_users').select('*').order('created_at', { ascending: false })
@@ -20,31 +34,40 @@ export default function KelolaUser() {
   }
   useEffect(() => { load() }, [])
 
+  function toggleMenu(id) {
+    if (menus.includes(id)) setMenus(menus.filter(m => m !== id))
+    else setMenus([...menus, id])
+  }
+
   function resetForm() {
     setNama(''); setEmail(''); setPassword(''); setRole('kasir'); setTokoId(''); setEditId(null)
+    setMenus(['dashboard','transaksi','memo']); setCanAdd(false); setCanEdit(false); setCanDelete(false)
   }
 
   async function simpan(e) {
     e.preventDefault()
-    if (!nama.trim() || (!editId && !password.trim())) { alert('Nama & Password wajib diisi'); return }
+    if (!nama.trim() || (!editId && !password.trim())) { alert('Nama & Password wajib'); return }
     let finalEmail = email.trim().toLowerCase()
     if (!finalEmail) finalEmail = nama.trim().toLowerCase().replace(/\s+/g, '') + '@local'
+    const payload = { nama: nama.trim(), email: finalEmail, role, toko_id: tokoId || null, allowed_menus: menus, can_add_user: canAdd, can_edit_user: canEdit, can_delete_user: canDelete }
     if (editId) {
-      const update = { nama: nama.trim(), email: finalEmail, role, toko_id: tokoId || null }
-      if (password.trim()) update.password = password.trim()
-      const { error } = await supabase.from('app_users').update(update).eq('id', editId)
+      if (password.trim()) payload.password = password.trim()
+      const { error } = await supabase.from('app_users').update(payload).eq('id', editId)
       if (error) { alert(error.message); return }
       alert('User berhasil di-edit')
     } else {
-      const { error } = await supabase.from('app_users').insert([{ nama: nama.trim(), email: finalEmail, password: password.trim(), role, toko_id: tokoId || null }])
+      payload.password = password.trim()
+      const { error } = await supabase.from('app_users').insert([payload])
       if (error) { alert(error.message); return }
-      alert('User berhasil ditambah. Login bisa pakai Nama: ' + nama.trim())
+      alert('User berhasil ditambah')
     }
     resetForm(); load()
   }
 
   function mulaiEdit(u) {
     setEditId(u.id); setNama(u.nama); setEmail(u.email || ''); setPassword(''); setRole(u.role); setTokoId(u.toko_id || '')
+    setMenus(u.allowed_menus || ['dashboard','transaksi','memo'])
+    setCanAdd(!!u.can_add_user); setCanEdit(!!u.can_edit_user); setCanDelete(!!u.can_delete_user)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -55,6 +78,7 @@ export default function KelolaUser() {
   }
 
   const input = { padding: 12, borderRadius: 8, border: '1px solid #ddd' }
+  const check = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, padding: '6px 0' }
 
   return (
     <div style={{ padding: 16, maxWidth: 600, margin: '0 auto' }}>
@@ -67,20 +91,40 @@ export default function KelolaUser() {
         <select value={role} onChange={e => setRole(e.target.value)} style={input}>
           <option value="kasir">Kasir</option>
           <option value="admin">Admin</option>
+          <option value="manager">Manager</option>
+          <option value="owner">Owner</option>
         </select>
         <select value={tokoId} onChange={e => setTokoId(e.target.value)} style={input}>
           <option value="">Pilih Toko</option>
           {tokos.map(t => <option key={t.id} value={t.id}>{t.nama}</option>)}
         </select>
+
+        <div style={{ background: '#f9fafb', padding: 12, borderRadius: 8 }}>
+          <b>Menu yang boleh dibuka:</b>
+          {ALL_MENUS.map(m => (
+            <label key={m.id} style={check}>
+              <input type="checkbox" checked={menus.includes(m.id)} onChange={() => toggleMenu(m.id)} /> {m.label}
+            </label>
+          ))}
+        </div>
+
+        <div style={{ background: '#f9fafb', padding: 12, borderRadius: 8 }}>
+          <b>Hak di Kelola User:</b>
+          <label style={check}><input type="checkbox" checked={canAdd} onChange={e => setCanAdd(e.target.checked)} /> Boleh Tambah User</label>
+          <label style={check}><input type="checkbox" checked={canEdit} onChange={e => setCanEdit(e.target.checked)} /> Boleh Edit User</label>
+          <label style={check}><input type="checkbox" checked={canDelete} onChange={e => setCanDelete(e.target.checked)} /> Boleh Hapus User</label>
+        </div>
+
         <div style={{ display: 'flex', gap: 8 }}>
           <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold' }}>{editId ? 'Simpan Edit' : 'Tambah'}</button>
           {editId && <button type="button" onClick={resetForm} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>Batal</button>}
         </div>
       </form>
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {users.map(u => (
           <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <div><b>{u.nama}</b> - {u.email}<br/><span style={{ fontSize: 12, color: '#888' }}>{u.role}</span></div>
+            <div><b>{u.nama}</b> - {u.email}<br/><span style={{ fontSize: 12, color: '#888' }}>{u.role} • Menu: {(u.allowed_menus || []).join(', ')}</span></div>
             <div style={{ display: 'flex', gap: 6 }}>
               <button onClick={() => mulaiEdit(u)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef' }}>Edit</button>
               <button onClick={() => hapus(u.id)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#fee' }}>Hapus</button>
