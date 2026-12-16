@@ -40,7 +40,7 @@ export default function Home() {
       {menu === 'akun' && can('akun') && <Akun />}
       {menu === 'kategori' && can('kategori') && <Kategori />}
       {menu === 'toko' && can('toko') && <KelolaToko />}
-      {menu === 'user' && can('user') && <KelolaUser currentUser={user} />}
+      {menu === 'user' && can('user') && <KelolaUser currentUser={user} onMenu={setMenu} />}
       {!can(menu) && <div style={{ padding: 20, textAlign: 'center' }}>⛔ Kamu nggak punya akses ke menu ini</div>}
     </div>
   )
