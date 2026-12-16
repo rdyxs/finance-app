@@ -10,32 +10,21 @@ import KelolaToko from '../src/screens/KelolaToko'
 import KelolaUser from '../src/screens/KelolaUser'
 
 export default function Home() {
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState(null)
   const [menu, setMenu] = useState('dashboard')
   const [loading, setLoading] = useState(true)
-
-  // Kalau refresh, cek apakah udah pernah login, kalau iya langsung masuk
   useEffect(() => {
-    const savedUser = localStorage.getItem('finance_user')
-    if (savedUser) {
-      try { setUser(JSON.parse(savedUser)) } catch {}
-    }
+    const s = localStorage.getItem('finance_user')
+    if (s) { try { setUser(JSON.parse(s)) } catch {} }
     setLoading(false)
   }, [])
-
-  function handleLogout() {
-    setUser(null)
-    setMenu('dashboard')
-    localStorage.removeItem('finance_user')
-    // Kalau mau hapus juga password yang ke-save, uncomment baris bawah ini:
-    // localStorage.removeItem('finance_saved_login')
-  }
-
+  function handleLogout() { setUser(null); setMenu('dashboard'); localStorage.removeItem('finance_user') }
   if (loading) return <div style={{ padding: 20, textAlign: 'center' }}>Loading...</div>
   if (!user) return <Login onLogin={(u) => setUser(u)} />
-
-  const isAdmin = user.role === 'admin'
-
+  const can = (m) => {
+    if (user.role === 'owner' || user.role === 'admin') return true
+    return (user.allowed_menus || []).includes(m)
+  }
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
       <div style={{ background: '#fff', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 10, flexWrap: 'wrap', gap: 8 }}>
@@ -45,14 +34,14 @@ export default function Home() {
           <button onClick={handleLogout} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#fee' }}>Logout</button>
         </div>
       </div>
-      {menu === 'dashboard' && <Dashboard user={user} onMenu={setMenu} />}
-      {menu === 'transaksi' && <Transaksi />}
-      {menu === 'memo' && <Memo />}
-      {menu === 'akun' && isAdmin && <Akun />}
-      {menu === 'kategori' && isAdmin && <Kategori />}
-      {menu === 'toko' && isAdmin && <KelolaToko />}
-      {menu === 'user' && isAdmin && <KelolaUser />}
-      {!isAdmin && ['akun','kategori','toko','user'].includes(menu) && <div style={{ padding: 20, textAlign: 'center' }}>⛔ Hanya Admin yang bisa buka menu ini</div>}
+      {menu === 'dashboard' && can('dashboard') && <Dashboard user={user} onMenu={setMenu} />}
+      {menu === 'transaksi' && can('transaksi') && <Transaksi />}
+      {menu === 'memo' && can('memo') && <Memo />}
+      {menu === 'akun' && can('akun') && <Akun />}
+      {menu === 'kategori' && can('kategori') && <Kategori />}
+      {menu === 'toko' && can('toko') && <KelolaToko />}
+      {menu === 'user' && can('user') && <KelolaUser currentUser={user} />}
+      {!can(menu) && <div style={{ padding: 20, textAlign: 'center' }}>⛔ Kamu nggak punya akses ke menu ini</div>}
     </div>
   )
 }
