@@ -37,20 +37,22 @@ export default function KelolaUser(props) {
   }
 
   function toggleToko(id) {
-    if (tokoIds.includes(id)) setTokoIds(tokoIds.filter(t => t !== id))
-    else setTokoIds([...tokoIds, id])
+    const sid = String(id)
+    const cur = tokoIds.map(x => String(x))
+    if (cur.includes(sid)) setTokoIds(cur.filter(t => t !== sid))
+    else setTokoIds([...cur, sid])
   }
 
   function getUserTokos(u) {
-    if (u.allowed_tokos && u.allowed_tokos.length > 0) return u.allowed_tokos
-    if (u.toko_id) return [u.toko_id]
+    if (u.allowed_tokos && u.allowed_tokos.length > 0) return u.allowed_tokos.map(x => String(x))
+    if (u.toko_id) return [String(u.toko_id)]
     return []
   }
 
   function getTokoNames(u) {
     const ids = getUserTokos(u)
     if (ids.length === 0) return '-'
-    return ids.map(id => tokos.find(t => t.id === id)?.nama || '?').join(', ')
+    return ids.map(id => tokos.find(t => String(t.id) === String(id))?.nama || '?').join(', ')
   }
 
   function resetForm() {
@@ -130,7 +132,7 @@ export default function KelolaUser(props) {
           <b>Akses Toko:</b>
           {tokos.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada toko.</div>}
           {tokos.map(t => (
-            <label key={t.id} style={check}><input type="checkbox" checked={tokoIds.includes(t.id)} onChange={() => toggleToko(t.id)} /> {t.nama}</label>
+            <label key={t.id} style={check}><input type="checkbox" checked={tokoIds.map(x => String(x)).includes(String(t.id))} onChange={() => toggleToko(t.id)} /> {t.nama}</label>
           ))}
         </div>
 
