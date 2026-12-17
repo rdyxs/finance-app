@@ -27,6 +27,7 @@ export default function Home() {
   const [tokos, setTokos] = useState([])
   const [tokoAktif, setTokoAktif] = useState('')
   const [showMenu, setShowMenu] = useState(false)
+  const [showLogout, setShowLogout] = useState(false)
 
   useEffect(() => {
     const s = localStorage.getItem('finance_user')
@@ -35,6 +36,17 @@ export default function Home() {
     if (t) setTokoAktif(t)
     setLoading(false)
   }, [])
+
+  // PERINGATAN KALAU PENCET BACK / REFRESH / TUTUP TAB PAS LAGI LOGIN
+  useEffect(() => {
+    function handleBeforeUnload(e) {
+      if (!user) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [user])
 
   useEffect(() => {
     if (!user) return
@@ -58,7 +70,14 @@ export default function Home() {
     loadTokos()
   }, [user])
 
-  function handleLogout() { setUser(null); setMenu('dashboard'); localStorage.removeItem('finance_user') }
+  function handleLogout() {
+    setShowLogout(true)
+  }
+  function confirmLogout() {
+    setShowLogout(false)
+    setUser(null); setMenu('dashboard'); localStorage.removeItem('finance_user')
+  }
+
   function gantiToko(id) {
     setTokoAktif(id)
     localStorage.setItem('finance_toko', id)
@@ -82,7 +101,6 @@ export default function Home() {
     <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
       {/* HEADER - FIXED, NGGAK IKUT SCROLL, ICON AJA */}
       <div style={{ background: '#fff', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, gap: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', flexWrap: 'nowrap' }}>
-        {/* KIRI: ICON MENU + DROPDOWN TOKO */}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 1, minWidth: 0, position: 'relative' }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <button title="Menu" onClick={() => setShowMenu(!showMenu)} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', fontSize: 18, lineHeight: 1 }}>☰</button>
@@ -102,7 +120,6 @@ export default function Home() {
           </select>
         </div>
 
-        {/* KANAN: ICON DASHBOARD + ICON LOGOUT + NAMA USER TEBAL */}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
           {menu !== 'dashboard' && <button title="Dashboard" onClick={() => setMenu('dashboard')} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, lineHeight: 1 }}>🏠</button>}
           <button title="Logout" onClick={handleLogout} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#fee', fontSize: 18, lineHeight: 1 }}>🔓</button>
@@ -110,7 +127,6 @@ export default function Home() {
         </div>
       </div>
 
-      {/* PEMBATAS BIAR KONTEN NGGAK KETUTUP HEADER FIXED */}
       <div style={{ height: 56 }} />
 
       {menu === 'dashboard' && <Dashboard user={user} onMenu={setMenu} tokoId={tokoAktif} toko={tokoObj} />}
@@ -121,6 +137,21 @@ export default function Home() {
       {menu === 'toko' && can('toko') && <KelolaToko currentUser={user} onMenu={setMenu} />}
       {menu === 'user' && can('user') && <KelolaUser currentUser={user} onMenu={setMenu} />}
       {!can(menu) && <div style={{ padding: 20, textAlign: 'center' }}>⛔ Kamu nggak punya akses ke menu ini</div>}
+
+      {/* POPUP KONFIRMASI LOGOUT */}
+      {showLogout && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }}>
+          <div style={{ background: '#fff', padding: 20, borderRadius: 14, maxWidth: 320, width: '100%', textAlign: 'center' }}>
+            <div style={{ fontSize: 32 }}>🔓</div>
+            <b style={{ fontSize: 16 }}>Yakin mau keluar?</b>
+            <div style={{ fontSize: 13, color: '#888', margin: '6px 0 16px' }}>Kamu akan keluar dari aplikasi dan harus login lagi.</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => setShowLogout(false)} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#e5e7eb', fontWeight: 'bold' }}>Batal</button>
+              <button onClick={confirmLogout} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold' }}>Lanjut Keluar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
