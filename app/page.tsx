@@ -29,6 +29,7 @@ export default function Home() {
   const [showMenu, setShowMenu] = useState(false)
   const [showLogout, setShowLogout] = useState(false)
   const [dashKey, setDashKey] = useState(0)
+  const [transaksiAutoOpen, setTransaksiAutoOpen] = useState(false)
   const menuRef = useRef(menu)
   menuRef.current = menu
 
@@ -98,6 +99,10 @@ export default function Home() {
   }
   function gantiToko(id) { setTokoAktif(id); localStorage.setItem('finance_toko', id) }
   function keDashboard() { setMenu('dashboard'); setShowMenu(false); setDashKey(k => k + 1) }
+  function navigate(m) {
+    if (m === 'transaksi') setTransaksiAutoOpen(true)
+    setMenu(m); setShowMenu(false)
+  }
 
   if (loading) return <div style={{ padding: 20, textAlign: 'center' }}>Loading...</div>
   if (!user) return <Login onLogin={(u) => setUser(u)} />
@@ -121,12 +126,11 @@ export default function Home() {
             {showMenu && (
               <div style={{ position: 'absolute', left: 0, top: '115%', background: '#fff', border: '1px solid #eee', borderRadius: 10, boxShadow: '0 6px 20px rgba(0,0,0,0.15)', minWidth: 180, overflow: 'hidden', zIndex: 110 }}>
                 {menuAkses.map(m => (
-                  <button key={m.id} onClick={() => { setMenu(m.id); setShowMenu(false) }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 'none', background: menu === m.id ? '#eef2ff' : '#fff', fontWeight: menu === m.id ? 'bold' : 'normal', cursor: 'pointer' }}>{m.label}</button>
+                  <button key={m.id} onClick={() => navigate(m.id)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 'none', background: menu === m.id ? '#eef2ff' : '#fff', fontWeight: menu === m.id ? 'bold' : 'normal', cursor: 'pointer' }}>{m.label}</button>
                 ))}
               </div>
             )}
           </div>
-          {/* ICON DASHBOARD SELALU MUNCUL, BIAR DARI HISTORI BISA BALIK */}
           <button title="Dashboard" onClick={keDashboard} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, lineHeight: 1, flexShrink: 0 }}>🏠</button>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end', minWidth: 0 }}>
@@ -143,8 +147,8 @@ export default function Home() {
 
       <div style={{ height: 56 }} />
 
-      {menu === 'dashboard' && <Dashboard key={dashKey} user={user} onMenu={setMenu} tokoId={tokoAktif} toko={tokoObj} />}
-      {menu === 'transaksi' && can('transaksi') && <Transaksi user={user} tokoId={tokoAktif} toko={tokoObj} onMenu={keDashboard} />}
+      {menu === 'dashboard' && <Dashboard key={dashKey} user={user} onMenu={navigate} tokoId={tokoAktif} toko={tokoObj} />}
+      {menu === 'transaksi' && can('transaksi') && <Transaksi user={user} tokoId={tokoAktif} toko={tokoObj} onMenu={keDashboard} autoOpen={transaksiAutoOpen} onAutoOpened={() => setTransaksiAutoOpen(false)} />}
       {menu === 'memo' && can('memo') && <Memo user={user} tokoId={tokoAktif} toko={tokoObj} />}
       {menu === 'akun' && can('akun') && <Akun onMenu={setMenu} user={user} tokoId={tokoAktif} toko={tokoObj} />}
       {menu === 'kategori' && can('kategori') && <Kategori onMenu={setMenu} user={user} tokoId={tokoAktif} toko={tokoObj} />}
