@@ -10,7 +10,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
   const [showForm, setShowForm] = useState(false)
   const [mode, setMode] = useState('biasa')
   const [filterMenu, setFilterMenu] = useState('masuk')
-  const [dariDashboard, setDariDashboard] = useState(false)
 
   const [akunId, setAkunId] = useState('')
   const [akunTujuanId, setAkunTujuanId] = useState('')
@@ -23,11 +22,18 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
   function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
+
+  // FIX UTAMA: TITIK = PEMISAH RIBUAN, KOMA = DESIMAL
+  // 200.000 -> 200000 | 200.000,50 -> 200000.50 | 200,50 -> 200.50
   function parseNominal(str) {
     if (!str) return 0
     let s = String(str).trim()
-    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
-    else s = s.replace(/[^0-9.]/g, '')
+    if (s.includes(',')) {
+      s = s.replace(/\./g, '').replace(',', '.')
+    } else {
+      s = s.replace(/\./g, '') // BUANG SEMUA TITIK RIBUAN
+    }
+    s = s.replace(/[^0-9.]/g, '')
     return Number(s) || 0
   }
   function formatKetik(str) {
@@ -45,7 +51,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
     setNominalStr(formatKetik(v))
   }
 
-  // SISA SALDO PER AKUN DARI SEMUA TRANSAKSI
   function saldoAkun(id) {
     let s = 0
     list.forEach(t => {
@@ -79,13 +84,11 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
 
   useEffect(() => {
     if (autoOpen && akuns.length > 0) {
-      setDariDashboard(true)
       resetForm('masuk', 'biasa', 'masuk')
       if (onAutoOpened) onAutoOpened()
     }
   }, [autoOpen, akuns])
 
-  // KETERANGAN OTOMATIS PINDAH DANA: DARI AKUN -> KE AKUN
   useEffect(() => {
     if (mode === 'pindah' && !editId && akunId && akunTujuanId) {
       setKeterangan(`${namaAkun(akunId)} → ${namaAkun(akunTujuanId)}`)
@@ -98,9 +101,8 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
     setAkunId(akuns[0] ? String(akuns[0].id) : '')
     setAkunTujuanId(akuns[1] ? String(akuns[1].id) : '')
     setTanggal(new Date().toISOString().slice(0, 10))
-    setKategoriId('') // KATEGORI DEFAULT KOSONG
+    setKategoriId('')
     setJenis(jenisBaru || 'masuk'); setNominalStr('')
-    // KALAU PINDAH, KETERANGAN LANGSUNG AUTO
     if ((modeBaru || 'biasa') === 'pindah' && akuns[0] && akuns[1]) setKeterangan(`${akuns[0].nama} → ${akuns[1].nama}`)
     else setKeterangan('')
     setShowForm(true)
@@ -124,12 +126,10 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
     if (!tanggal) return alert('Tanggal harus diisi')
     const now = new Date().toISOString()
     const namaUser = user?.nama || user?.username || '-'
-    const kembaliKeDashboard = dariDashboard
 
     if (mode === 'pindah' && !editId) {
       if (!akunId || !akunTujuanId) return alert('Pilih akun asal & akun tujuan')
       if (akunId === akunTujuanId) return alert('Akun asal & tujuan tidak boleh sama')
-      // TIDAK BOLEH MELEBIHI SISA SALDO
       const sisa = saldoAkun(akunId)
       if (jumlah > sisa) return alert(`Saldo ${namaAkun(akunId)} tidak cukup.\nSisa saldo: Rp ${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2 }).format(sisa)}\nYang mau dipindah: Rp ${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2 }).format(jumlah)}`)
       const ketUser = keterangan.trim() || `${namaAkun(akunId)} → ${namaAkun(akunTujuanId)}`
@@ -139,13 +139,12 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
         { tanggal, akun_id: Number(akunTujuanId), kategori_id: kategoriId ? Number(kategoriId) : null, jenis: 'masuk', jumlah, keterangan: ket, created_by: namaUser, updated_by: namaUser, updated_at: now },
       ])
       if (error) return alert(error.message)
-      setFilterMenu('pindah'); setDariDashboard(false); tutupForm(); await load()
-      if (kembaliKeDashboard && onMenu) onMenu()
+      // SETELAH SIMPAN TETAP DI TRANSAKSI, DI POSISI PINDAH DANA, TIDAK BALIK KE DASHBOARD
+      setFilterMenu('pindah'); tutupForm(); await load()
       return
     }
 
     if (!akunId) return alert('Pilih akun dulu')
-    // KATEGORI BOLEH KOSONG, TIDAK WAJIB LAGI
     if (editId) {
       const { error } = await supabase.from('transaksis').update({ tanggal, akun_id: Number(akunId), kategori_id: kategoriId ? Number(kategoriId) : null, jenis, jumlah, keterangan: keterangan.trim(), updated_at: now, updated_by: namaUser }).eq('id', editId)
       if (error) return alert(error.message)
@@ -153,9 +152,9 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
       const { error } = await supabase.from('transaksis').insert([{ tanggal, akun_id: Number(akunId), kategori_id: kategoriId ? Number(kategoriId) : null, jenis, jumlah, keterangan: keterangan.trim(), created_by: namaUser, updated_by: namaUser, updated_at: now }])
       if (error) return alert(error.message)
     }
+    // SETELAH SIMPAN TETAP DI TRANSAKSI, DI POSISI MENU TERAKHIR
     setFilterMenu(jenis === 'masuk' ? 'masuk' : 'keluar')
-    setDariDashboard(false); tutupForm(); await load()
-    if (kembaliKeDashboard && onMenu) onMenu()
+    tutupForm(); await load()
   }
 
   async function hapus(id) {
@@ -180,7 +179,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* TULISAN TRANSAKSI BIRU KANAN ATAS DIHAPUS */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', justifyContent: 'flex-start' }}>
         <button onClick={() => resetForm('masuk', 'biasa', 'masuk')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>MASUK DANA</button>
         <button onClick={() => resetForm('keluar', 'biasa', 'keluar')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>KELUAR DANA</button>
@@ -197,7 +195,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
                 <option value="">-- Pilih Akun Asal --</option>
                 {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
               </select>
-              {/* SISA SALDO AKUN ASAL */}
               {akunId && <div style={{ fontSize: 12, color: saldoAkun(akunId) < 0 ? '#dc2626' : '#16a34a', marginBottom: 6 }}>Sisa saldo: Rp {fmtRp(saldoAkun(akunId))}</div>}
               <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Ke Akun</label>
               <select value={akunTujuanId} onChange={e => setAkunTujuanId(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0 2px', boxSizing: 'border-box' }}>
@@ -240,18 +237,17 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
         {!loading && listFilter.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada transaksi {judulFilter} untuk toko ini.</div>}
         {listFilter.map(x => {
           const isMasuk = String(x.jenis).toLowerCase() === 'masuk'
+          const kat = namaKategori(x.kategori_id) === '-' ? 'Tanpa Kategori' : namaKategori(x.kategori_id)
+          const ket = String(x.keterangan || '-').replace('[Pindah Dana] ', '')
           return (
-            <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              {/* URUTAN HISTORI: TANGGAL -> NAMA AKUN -> KATEGORI -> KETERANGAN */}
-              <div style={{ minWidth: 0 }}>
-                <b style={{ fontSize: 14 }}>{fmtTgl(x.tanggal)}</b>
-                <div style={{ fontSize: 13, fontWeight: 'bold', marginTop: 2 }}>{namaAkun(x.akun_id)}</div>
-                <div style={{ fontSize: 12, color: '#555' }}>{namaKategori(x.kategori_id) === '-' ? 'Tanpa Kategori' : namaKategori(x.kategori_id)}</div>
-                <div style={{ fontSize: 12, color: '#888' }}>{String(x.keterangan || '-').replace('[Pindah Dana] ', '')}</div>
-                <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>Terakhir update: {x.updated_by || x.created_by || '-'} • {x.updated_at ? new Date(x.updated_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'}</div>
+            <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              {/* HISTORI 1 BARIS: TANGGAL • AKUN • KATEGORI • KETERANGAN */}
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fmtTgl(x.tanggal)} • {namaAkun(x.akun_id)} • {kat} • {ket}</div>
+                <div style={{ fontSize: 11, color: '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Terakhir update: {x.updated_by || x.created_by || '-'} • {x.updated_at ? new Date(x.updated_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'}</div>
               </div>
-              <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 8 }}>
-                <b style={{ fontSize: 14, color: isMasuk ? '#16a34a' : '#dc2626' }}>{isMasuk ? '+' : '-'} Rp {fmt(nilai(x))}</b>
+              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                <b style={{ fontSize: 14, color: isMasuk ? '#16a34a' : '#dc2626', whiteSpace: 'nowrap' }}>{isMasuk ? '+' : '-'} Rp {fmt(nilai(x))}</b>
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 4 }}>
                   <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
                   <button onClick={() => hapus(x.id)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
