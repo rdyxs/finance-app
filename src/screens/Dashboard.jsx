@@ -12,8 +12,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [loadingHistori, setLoadingHistori] = useState(false)
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
-
-  // NILAI TRANSAKSI: KOLOM ASLI DI DB ADALAH jumlah
   function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
 
   useEffect(() => {
@@ -27,15 +25,17 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     const { data: listAkun } = await supabase.from('akuns').select('*').eq('toko_id', tokoIdNum).order('nama', { ascending: true })
     const akunList = listAkun || []
     setAkuns(akunList)
-
     const { data: listKat } = await supabase.from('kategoris').select('id,nama').eq('toko_id', tokoIdNum)
     const katMap = {}
     ;(listKat || []).forEach(k => { katMap[k.id] = k.nama })
     setKategoris(katMap)
-
-    const { data: trx } = await supabase.from('transaksis').select('*').eq('toko_id', tokoIdNum)
-    const listTrx = trx || []
-
+    // TRANSAKSI PAKAI akun_id, BUKAN toko_id
+    const akunIds = akunList.map(a => a.id)
+    let listTrx = []
+    if (akunIds.length > 0) {
+      const { data: trx } = await supabase.from('transaksis').select('*').in('akun_id', akunIds)
+      listTrx = trx || []
+    }
     const saldoMap = {}
     akunList.forEach(a => { saldoMap[a.id] = 0 })
     listTrx.forEach(t => {
@@ -53,27 +53,16 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   async function bukaHistori(akun) {
     setSelectedAkun(akun)
     setLoadingHistori(true)
-    const { data } = await supabase.from('transaksis').select('*').eq('toko_id', tokoIdNum).eq('akun_id', akun.id).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
+    const { data } = await supabase.from('transaksis').select('*').eq('akun_id', akun.id).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
     setHistori(data || [])
     setLoadingHistori(false)
   }
 
-  function fmt(n) {
-    const v = Number(n) || 0
-    return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  }
-  function fmtTgl(s) {
-    if (!s) return '-'
-    return new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
-  }
-  function fmtTglJam(s) {
-    if (!s) return '-'
-    return new Date(s).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-  }
+  function fmt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
+  function fmtTgl(s) { if (!s) return '-'; return new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
+  function fmtTglJam(s) { if (!s) return '-'; return new Date(s).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
 
   const totalSaldo = akuns.reduce((sum, a) => sum + (Number(saldoPerAkun[a.id]) || 0), 0)
-
-  // SALDO BERJALAN PER BARIS HISTORI
   let saldoJalan = 0
   const historiDenganSaldo = histori.map(t => {
     const jumlah = nilai(t)
@@ -84,14 +73,12 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     return { ...t, masuk, keluar, saldoJalan }
   })
 
-  // HALAMAN HISTORI PER AKUN
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
         <button onClick={() => setSelectedAkun(null)} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#e5e7eb', fontWeight: 'bold', cursor: 'pointer', marginBottom: 12 }}>Kembali</button>
         <b style={{ display: 'block', color: '#2563eb', fontSize: 16, marginBottom: 4 }}>Histori - {selectedAkun.nama}</b>
         <div style={{ fontSize: 13, color: '#888', marginBottom: 12 }}>Saldo Akhir: <b style={{ color: '#000' }}>Rp {fmt(saldoPerAkun[selectedAkun.id])}</b> &nbsp;|&nbsp; Toko: {toko ? (toko.nama || toko.nama_toko || toko.name) : '-'}</div>
-
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 820 }}>
             <thead>
@@ -149,7 +136,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>{fmt(totalSaldo)}</div>
         </div>
       </div>
-
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <button onClick={() => onMenu && onMenu('transaksi')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Transaksi</button>
         <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
