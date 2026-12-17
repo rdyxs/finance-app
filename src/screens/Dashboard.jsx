@@ -47,6 +47,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [selectedMemo, setSelectedMemo] = useState(null)
   const [editJudul, setEditJudul] = useState('')
   const [editItems, setEditItems] = useState([{ nama: '', nominal: '' }])
+  // FORM TAMBAH MEMO DI DASHBOARD - DIBUKA DARI TOMBOL BIRU MEMO
+  const [showTambahMemo, setShowTambahMemo] = useState(false)
+  const [tambahJudul, setTambahJudul] = useState('')
+  const [tambahItems, setTambahItems] = useState([{ nama: '', nominal: '' }])
 
   const hariIni = new Date().toISOString().slice(0, 10)
   const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
@@ -57,11 +61,13 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
   const editTotal = editItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
+  const tambahTotal = tambahItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
 
   useEffect(() => {
-    if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setLoading(false); return }
+    if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setShowTambahMemo(false); setLoading(false); return }
     setSelectedAkun(null)
     setSelectedMemo(null)
+    setShowTambahMemo(false)
     load()
   }, [tokoId])
 
@@ -91,16 +97,45 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= jumlah
     })
     setSaldoPerAkun(saldoMap)
-    // MEMO PER-TOKO
     const { data: listMemo, error: eMemo } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
     if (!eMemo) setMemos(listMemo || [])
     else { console.log('memo error', eMemo); setMemos([]) }
     setLoading(false)
   }
 
-  // KLIK MEMO DI DASHBOARD -> BUKA FORM EDIT MEMO-NYA
+  // TOMBOL BIRU MEMO DI DASHBOARD -> LANGSUNG BUKA FORM TAMBAH MEMO DI SINI, NGGAK PINDAH MENU
+  function bukaTambahMemo() {
+    setSelectedMemo(null)
+    setTambahJudul('')
+    setTambahItems([{ nama: '', nominal: '' }])
+    setShowTambahMemo(true)
+  }
+  function ubahTambahItem(idx, key, val) {
+    setTambahItems(prev => prev.map((it, i) => {
+      if (i !== idx) return it
+      if (key === 'nominal' && !/^[0-9.,]*$/.test(val)) return it
+      if (key === 'nominal') return { ...it, nominal: formatKetik(val) }
+      return { ...it, [key]: val }
+    }))
+  }
+  async function simpanTambahMemo() {
+    if (!tambahJudul.trim()) return alert('Judul memo belum diisi')
+    if (!tokoIdNum) return alert('Pilih toko dulu')
+    const bersih = tambahItems.map(it => ({ nama: it.nama.trim(), nominal: parseNominal(it.nominal) })).filter(it => it.nama !== '')
+    if (bersih.length === 0) return alert('Isi minimal 1 barang')
+    const keterangan = bersih.map(it => it.nominal > 0 ? `${it.nama} | ${it.nominal.toLocaleString('id-ID')}` : it.nama).join('\n')
+    const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
+    const { error } = await supabase.from('memos').insert([{ judul: tambahJudul.trim(), keterangan, jumlah, toko_id: tokoIdNum }])
+    if (error) return alert(error.message)
+    setShowTambahMemo(false)
+    setTambahJudul('')
+    setTambahItems([{ nama: '', nominal: '' }])
+    load()
+  }
+
   function bukaEditMemo(m) {
     if (selectedMemo?.id === m.id) { setSelectedMemo(null); return }
+    setShowTambahMemo(false)
     setSelectedMemo(m)
     setEditJudul(m.judul || m.title || m.nama || '')
     setEditItems(parseIsiKeItems(m.keterangan || m.isi || m.deskripsi || m.content || ''))
@@ -278,8 +313,40 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
         <button onClick={() => onMenu && onMenu('transaksi')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Transaksi</button>
-        <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
+        {/* TOMBOL BIRU MEMO DI DASHBOARD - LANGSUNG TAMBAH MEMO, NGGAK PINDAH KE MENU LIST */}
+        <button onClick={bukaTambahMemo} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
       </div>
+
+      {/* FORM TAMBAH MEMO - MUNCUL DI DASHBOARD PAS TOMBOL BIRU MEMO DIPENCET */}
+      {showTambahMemo && (
+        <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <b style={{ fontSize: 15, color: '#2563eb' }}>Tambah Memo</b>
+            <button onClick={() => setShowTambahMemo(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕ Tutup</button>
+          </div>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
+          <input autoFocus value={tambahJudul} onChange={e => setTambahJudul(e.target.value)} placeholder="Judul memo baru" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Isi Memo - per barang ada nominal-nya</label>
+          <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
+            <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 32 }}></div>
+          </div>
+          {tambahItems.map((it, idx) => (
+            <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+              <input value={it.nama} onChange={e => ubahTambahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
+              <input value={it.nominal} onChange={e => ubahTambahItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+              <button onClick={() => { if (tambahItems.length <= 1) { setTambahItems([{ nama: '', nominal: '' }]); return } setTambahItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+            </div>
+          ))}
+          <button onClick={() => setTambahItems(prev => [...prev, { nama: '', nominal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
+            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>Rp {fmt(tambahTotal)}</b>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <button onClick={simpanTambahMemo} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            <button onClick={() => setShowTambahMemo(false)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+          </div>
+        </div>
+      )}
 
       {/* FORM EDIT MEMO - MUNCUL PAS KLIK SALAH SATU DI DAFTAR MEMO */}
       {selectedMemo && (
