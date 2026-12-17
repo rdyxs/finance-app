@@ -133,9 +133,8 @@ export default function Home() {
           {menu !== 'dashboard' && <button title="Dashboard" onClick={() => setMenu('dashboard')} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, lineHeight: 1, flexShrink: 0 }}>🏠</button>}
         </div>
 
-        {/* KANAN: NAMA USER + DROPDOWN TOKO + GEMBOK */}
+        {/* KANAN: DROPDOWN TOKO + GEMBOK + NAMA USER PALING KANAN */}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end', minWidth: 0 }}>
-          <b style={{ fontSize: 13, maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{user.nama}</b>
           <select value={tokoAktif} onChange={e => gantiToko(e.target.value)} style={{ padding: '8px 6px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: '800', fontSize: 13, maxWidth: 110, cursor: 'pointer', textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}>
             {tokos.length === 0 && <option value="">Pilih Toko</option>}
             {tokos.map(t => (
@@ -143,6 +142,7 @@ export default function Home() {
             ))}
           </select>
           <button title="Logout" onClick={handleLogout} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#fee', fontSize: 18, lineHeight: 1, flexShrink: 0 }}>🔓</button>
+          <b style={{ fontSize: 13, maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{user.nama}</b>
         </div>
       </div>
 
