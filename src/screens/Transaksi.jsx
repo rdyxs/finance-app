@@ -2,13 +2,13 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 
-export default function Transaksi({ user, tokoId, toko, onMenu }) {
+export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAutoOpened }) {
   const [list, setList] = useState([])
   const [akuns, setAkuns] = useState([])
   const [kategoris, setKategoris] = useState([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
-  const [mode, setMode] = useState('biasa') // biasa | pindah
+  const [mode, setMode] = useState('biasa')
 
   const [tanggal, setTanggal] = useState(new Date().toISOString().slice(0, 10))
   const [akunId, setAkunId] = useState('')
@@ -35,6 +35,14 @@ export default function Transaksi({ user, tokoId, toko, onMenu }) {
     setLoading(false)
   }
   useEffect(() => { load() }, [tokoId])
+
+  // DARI DASHBOARD KLIK TRANSAKSI -> LANGSUNG BUKA FORM TAMBAH
+  useEffect(() => {
+    if (autoOpen && akuns.length > 0) {
+      resetForm('masuk', 'biasa')
+      if (onAutoOpened) onAutoOpened()
+    }
+  }, [autoOpen, akuns])
 
   function resetForm(jenisBaru, modeBaru) {
     setEditId(null); setMode(modeBaru || 'biasa')
@@ -64,7 +72,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu }) {
     const now = new Date().toISOString()
     const namaUser = user?.nama || user?.username || '-'
 
-    // PINDAH DANA -> BIKIN 2 TRANSAKSI: KELUAR DARI ASAL + MASUK KE TUJUAN
     if (mode === 'pindah' && !editId) {
       if (!akunId || !akunTujuanId) return alert('Pilih akun asal & akun tujuan')
       if (akunId === akunTujuanId) return alert('Akun asal & tujuan tidak boleh sama')
@@ -106,7 +113,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* BAR AKSI RATA KIRI: DASHBOARD + MASUK + KELUAR + PINDAH DANA */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', justifyContent: 'flex-start' }}>
         <button onClick={() => onMenu && onMenu()} title="Dashboard" style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, cursor: 'pointer' }}>🏠</button>
         <button onClick={() => resetForm('masuk', 'biasa')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Masuk</button>
