@@ -10,13 +10,38 @@ const ALL_MENUS = [
   { id: 'toko', label: 'Kelola Toko' },
   { id: 'user', label: 'Kelola User' },
 ]
+const PERMS = [
+  { id: 'read', label: 'Lihat' },
+  { id: 'add', label: 'Tambah' },
+  { id: 'edit', label: 'Edit' },
+  { id: 'delete', label: 'Hapus' },
+]
+
+// Biar user lama yang masih array tetep kebaca
+function normalizeAllowed(raw) {
+  if (!raw) return {}
+  if (Array.isArray(raw)) {
+    const o = {}
+    raw.forEach(m => { o[m] = ['read', 'add', 'edit', 'delete'] })
+    return o
+  }
+  return raw
+}
+function formatAkses(u) {
+  const p = normalizeAllowed(u.allowed_menus)
+  return ALL_MENUS.filter(m => p[m.id] && p[m.id].length > 0).map(m => {
+    const arr = p[m.id]
+    const labels = arr.map(x => PERMS.find(p2 => p2.id === x)?.label || x).join(', ')
+    return `${m.label} (${labels})`
+  }).join(' | ') || '-'
+}
 
 export default function KelolaUser(props) {
   const [users, setUsers] = useState([])
   const [nama, setNama] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [allowed, setAllowed] = useState([])
+  const [perms, setPerms] = useState({})
   const [editId, setEditId] = useState(null)
   const [showForm, setShowForm] = useState(false)
 
@@ -27,13 +52,26 @@ export default function KelolaUser(props) {
   }
   useEffect(() => { load() }, [])
 
-  function toggleMenu(id) {
-    if (allowed.includes(id)) setAllowed(allowed.filter(x => x !== id))
-    else setAllowed([...allowed, id])
+  function togglePerm(menuId, permId) {
+    const cur = perms[menuId] || []
+    let next
+    if (cur.includes(permId)) next = cur.filter(x => x !== permId)
+    else next = [...cur, permId]
+    const np = { ...perms }
+    if (next.length === 0) delete np[menuId]
+    else np[menuId] = next
+    setPerms(np)
+  }
+
+  function toggleAllMenu(menuId, checked) {
+    const np = { ...perms }
+    if (checked) np[menuId] = ['read', 'add', 'edit', 'delete']
+    else delete np[menuId]
+    setPerms(np)
   }
 
   function resetForm() {
-    setNama(''); setEmail(''); setPassword(''); setAllowed([]); setEditId(null); setShowForm(false)
+    setNama(''); setEmail(''); setPassword(''); setPerms({}); setEditId(null); setShowForm(false)
   }
 
   function bukaTambah() {
@@ -46,7 +84,7 @@ export default function KelolaUser(props) {
     e.preventDefault()
     if (!nama.trim() || !email.trim()) { alert('Nama & Email wajib'); return }
     if (!editId && !password.trim()) { alert('Password wajib untuk user baru'); return }
-    const payload = { nama: nama.trim(), email: email.trim(), allowed_menus: allowed }
+    const payload = { nama: nama.trim(), email: email.trim(), allowed_menus: perms }
     if (password.trim()) payload.password = password.trim()
     if (editId) {
       const { error } = await supabase.from('app_users').update(payload).eq('id', editId)
@@ -61,7 +99,7 @@ export default function KelolaUser(props) {
   }
 
   function mulaiEdit(u) {
-    setEditId(u.id); setNama(u.nama || ''); setEmail(u.email || ''); setPassword(''); setAllowed(u.allowed_menus || []); setShowForm(true)
+    setEditId(u.id); setNama(u.nama || ''); setEmail(u.email || ''); setPassword(''); setPerms(normalizeAllowed(u.allowed_menus)); setShowForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -85,12 +123,28 @@ export default function KelolaUser(props) {
         <input placeholder="Email / Username" value={email} onChange={e => setEmail(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
         <input placeholder={editId ? 'Password baru (kosongkan jika tidak ganti)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
         <b>Akses Menu:</b>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {ALL_MENUS.map(m => (
-            <label key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#f3f4f6', padding: '8px 10px', borderRadius: 8 }}>
-              <input type="checkbox" checked={allowed.includes(m.id)} onChange={() => toggleMenu(m.id)} /> {m.label}
-            </label>
-          ))}
+        <div style={{ fontSize: 12, color: '#888' }}>Centang menu-nya, lalu centang Lihat / Tambah / Edit / Hapus. Kalau cuma Lihat = Read Only.</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {ALL_MENUS.map(m => {
+            const cur = perms[m.id] || []
+            const allChecked = cur.length === 4
+            return (
+              <div key={m.id} style={{ background: '#f3f4f6', padding: '10px', borderRadius: 8 }}>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 'bold' }}>
+                  <input type="checkbox" checked={cur.length > 0} onChange={(e) => toggleAllMenu(m.id, e.target.checked)} /> {m.label}
+                </label>
+                {cur.length > 0 && (
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 6, marginLeft: 24 }}>
+                    {PERMS.map(p => (
+                      <label key={p.id} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 13 }}>
+                        <input type="checkbox" checked={cur.includes(p.id)} onChange={() => togglePerm(m.id, p.id)} /> {p.label}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold' }}>Simpan</button>
@@ -102,10 +156,10 @@ export default function KelolaUser(props) {
       <b>Daftar User</b>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
         {users.map(u => (
-          <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <div>
+          <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+            <div style={{ flex: 1 }}>
               <b>{u.nama}</b> <span style={{ fontSize: 12, color: '#888' }}>{u.email}</span><br />
-              <span style={{ fontSize: 12, color: '#1d4ed8' }}>Akses: {(u.allowed_menus || []).join(', ') || '-'}</span>
+              <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 4, lineHeight: 1.5 }}>{formatAkses(u)}</div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
               <button onClick={() => mulaiEdit(u)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef' }}>Edit</button>
