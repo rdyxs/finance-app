@@ -7,6 +7,7 @@ export default function Kategori({ user, tokoId, toko }) {
   const [nama, setNama] = useState('')
   const [editId, setEditId] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [showForm, setShowForm] = useState(false)
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
 
@@ -20,7 +21,9 @@ export default function Kategori({ user, tokoId, toko }) {
 
   useEffect(() => { load() }, [tokoId])
 
-  function batal() { setEditId(null); setNama('') }
+  function bukaTambah() { setEditId(null); setNama(''); setShowForm(true) }
+  function bukaEdit(x) { setEditId(x.id); setNama(x.nama); setShowForm(true) }
+  function tutupForm() { setShowForm(false); setEditId(null); setNama('') }
 
   async function simpan() {
     if (!nama.trim()) return alert('Nama kategori belum diisi')
@@ -32,7 +35,7 @@ export default function Kategori({ user, tokoId, toko }) {
       const { error } = await supabase.from('kategoris').insert([{ nama: nama.trim(), toko_id: tokoIdNum }])
       if (error) return alert(error.message)
     }
-    batal(); load()
+    tutupForm(); load()
   }
 
   async function hapus(id) {
@@ -44,24 +47,29 @@ export default function Kategori({ user, tokoId, toko }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* JUDUL - SAMA KAYAK KELOLA TOKO */}
-      <b style={{ color: '#2563eb', fontSize: 16 }}>📂 Kategori</b>
-
-      {/* FORM TAMBAH - SELALU MUNCUL DI ATAS, SAMA KAYAK KELOLA TOKO */}
-      <div style={{ background: '#fff', padding: 16, borderRadius: 10, margin: '12px 0 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-        <b style={{ fontSize: 14 }}>{editId ? 'Edit Kategori' : 'Tambah Kategori'}</b>
-        <input value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama kategori, misal: Gas" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '10px 0', boxSizing: 'border-box', fontSize: 14 }} onKeyDown={e => { if (e.key === 'Enter') simpan() }} />
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
-          <button onClick={batal} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
-        </div>
+      {/* HEADER - SAMA PERSIS KAYAK KELOLA TOKO: JUDUL KIRI, TOMBOL KANAN */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <b style={{ color: '#2563eb', fontSize: 16 }}>📂 Kategori</b>
+        <button onClick={showForm && !editId ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && !editId ? '✕ Tutup' : '+ Tambah Kategori'}</button>
       </div>
+
+      {/* FORM - CUMA MUNCUL KALAU KLIK + TAMBAH KATEGORI / EDIT */}
+      {showForm && (
+        <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+          <b style={{ fontSize: 14 }}>{editId ? 'Edit Kategori' : 'Tambah Kategori'}</b>
+          <input autoFocus value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama kategori, misal: Gas" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '10px 0', boxSizing: 'border-box', fontSize: 14 }} onKeyDown={e => { if (e.key === 'Enter') simpan() }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            <button onClick={tutupForm} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+          </div>
+        </div>
+      )}
 
       {/* DAFTAR - SAMA KAYAK DAFTAR TOKO */}
       <b style={{ fontSize: 14 }}>Daftar Kategori {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
       <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {loading && <div style={{ textAlign: 'center', color: '#888' }}>Loading...</div>}
-        {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada kategori untuk toko ini.</div>}
+        {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada kategori untuk toko ini. Klik + Tambah Kategori.</div>}
         {list.map(x => (
           <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
@@ -69,7 +77,7 @@ export default function Kategori({ user, tokoId, toko }) {
               <div style={{ fontSize: 11, color: '#888' }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button onClick={() => { setEditId(x.id); setNama(x.nama) }} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
+              <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
               <button onClick={() => hapus(x.id)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
             </div>
           </div>
