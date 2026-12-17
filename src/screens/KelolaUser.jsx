@@ -60,7 +60,9 @@ export default function KelolaUser(props) {
     else setGlobalPerms([...globalPerms, id])
   }
   function toggleToko(id) {
-    if (allowedTokos.includes(id)) setAllowedTokos(allowedTokos.filter(x => x !== id))
+    const sid = String(id)
+    const cur = allowedTokos.map(x => String(x))
+    if (cur.includes(sid)) setAllowedTokos(allowedTokos.filter(x => String(x) !== sid))
     else setAllowedTokos([...allowedTokos, id])
   }
 
@@ -96,7 +98,6 @@ export default function KelolaUser(props) {
   function mulaiEdit(u) {
     const p = normalizeAllowed(u.allowed_menus)
     const mList = Object.keys(p)
-    // ambil perms dari menu pertama sebagai global, biar simpel
     const g = mList.length > 0 ? (p[mList[0]] || ['read']) : ['read']
     setEditId(u.id); setNama(u.nama || ''); setEmail(u.email || ''); setPassword('')
     setMenus(mList); setGlobalPerms(g); setAllowedTokos(u.allowed_tokos || []); setShowForm(true)
@@ -111,16 +112,14 @@ export default function KelolaUser(props) {
 
   function formatAkses(u) {
     const p = normalizeAllowed(u.allowed_menus)
-    const menuStr = Object.keys(p).map(m => {
-      const label = ALL_MENUS.find(x => x.id === m)?.label || m
-      const perms = (p[m] || []).map(x => GLOBAL_PERMS.find(y => y.id === x)?.label || x).join(', ')
-      return `${label} (${perms})`
-    }).join(' | ') || '-'
+    const menuStr = Object.keys(p).map(m => ALL_MENUS.find(x => x.id === m)?.label || m).join(', ') || '-'
+    const firstMenu = Object.keys(p)[0]
+    const userPerms = firstMenu ? (p[firstMenu] || []).map(x => GLOBAL_PERMS.find(y => y.id === x)?.label || x).join(', ') : '-'
     const tokoStr = (u.allowed_tokos || []).map(tid => {
       const t = tokos.find(x => String(x.id) === String(tid))
       return t ? (t.nama || t.nama_toko || t.name) : null
     }).filter(Boolean).join(', ')
-    return { menuStr, tokoStr }
+    return { menuStr, userPerms, tokoStr }
   }
 
   return (
@@ -146,7 +145,7 @@ export default function KelolaUser(props) {
           ))}
         </div>
 
-        <b>Akses Menu:</b>
+        <b>Akses User:</b>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', background: '#eef2ff', padding: '10px', borderRadius: 8 }}>
           {GLOBAL_PERMS.map(p => (
             <label key={p.id} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 14, fontWeight: 'bold' }}>
@@ -160,7 +159,7 @@ export default function KelolaUser(props) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {tokos.map(t => (
             <label key={t.id} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#f3f4f6', padding: '8px 10px', borderRadius: 8 }}>
-              <input type="checkbox" checked={allowedTokos.includes(t.id) || allowedTokos.includes(String(t.id))} onChange={() => toggleToko(t.id)} /> {t.nama || t.nama_toko || t.name}
+              <input type="checkbox" checked={allowedTokos.map(x => String(x)).includes(String(t.id))} onChange={() => toggleToko(t.id)} /> {t.nama || t.nama_toko || t.name}
             </label>
           ))}
           {tokos.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada toko. Tambah dulu di Kelola Toko.</div>}
@@ -176,12 +175,13 @@ export default function KelolaUser(props) {
       <b>Daftar User</b>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
         {users.map(u => {
-          const { menuStr, tokoStr } = formatAkses(u)
+          const { menuStr, userPerms, tokoStr } = formatAkses(u)
           return (
           <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
             <div style={{ flex: 1 }}>
               <b>{u.nama}</b> <span style={{ fontSize: 12, color: '#888' }}>{u.email}</span><br />
-              <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 4, lineHeight: 1.5 }}>{menuStr}</div>
+              <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 4, lineHeight: 1.5 }}>Akses Menu: {menuStr}</div>
+              <div style={{ fontSize: 12, color: '#7c3aed', marginTop: 2, lineHeight: 1.5 }}>Akses User: {userPerms}</div>
               <div style={{ fontSize: 12, color: '#16a34a', marginTop: 2, lineHeight: 1.5 }}>🏪 Toko: {tokoStr || '-'}</div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
