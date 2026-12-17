@@ -3,43 +3,54 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 
 export default function Dashboard({ user, onMenu }) {
-  const [stats, setStats] = useState({ masuk: 0, keluar: 0, saldo: 0 })
-  const isAdmin = user?.role === 'admin'
+  const [masuk, setMasuk] = useState(0)
+  const [keluar, setKeluar] = useState(0)
 
-  useEffect(() => {
-    async function load() {
-      const { data } = await supabase.from('transaksis').select('*')
-      if (!data) return
-      let masuk = 0, keluar = 0
+  const can = (m) => {
+    return (user.allowed_menus || []).includes(m)
+  }
+
+  async function load() {
+    const { data } = await supabase.from('transaksis').select('tipe, jumlah')
+    if (data) {
+      let m = 0, k = 0
       data.forEach(t => {
-        if (t.jenis === 'masuk') masuk += Number(t.jumlah || 0)
-        if (t.jenis === 'keluar') keluar += Number(t.jumlah || 0)
+        if (t.tipe === 'masuk') m += Number(t.jumlah || 0)
+        if (t.tipe === 'keluar') k += Number(t.jumlah || 0)
       })
-      setStats({ masuk, keluar, saldo: masuk - keluar })
+      setMasuk(m); setKeluar(k)
     }
-    load()
-  }, [])
+  }
+  useEffect(() => { load() }, [])
 
-  const card = { background: '#fff', padding: 16, borderRadius: 12, flex: 1, minWidth: 140 }
-  const btn = { padding: 14, borderRadius: 10, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }
+  const btn = { padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }
 
   return (
-    <div style={{ padding: 16, maxWidth: 600, margin: '0 auto' }}>
-      <h3>Halo, {user?.nama} ({user?.role}) 👋</h3>
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div style={card}><div>Total Masuk</div><b style={{ color: 'green' }}>Rp {stats.masuk.toLocaleString('id-ID')}</b></div>
-        <div style={card}><div>Total Keluar</div><b style={{ color: 'red' }}>Rp {stats.keluar.toLocaleString('id-ID')}</b></div>
-        <div style={card}><div>Saldo</div><b>Rp {stats.saldo.toLocaleString('id-ID')}</b></div>
+    <div style={{ padding: 16, maxWidth: 700, margin: '0 auto' }}>
+      <h3 style={{ margin: '0 0 12px' }}>Halo, {user.nama} 👋</h3>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 140, background: '#fff', padding: 12, borderRadius: 10 }}>
+          <div style={{ fontSize: 13 }}>Total Masuk</div>
+          <b style={{ color: 'green' }}>Rp {masuk.toLocaleString('id-ID')}</b>
+        </div>
+        <div style={{ flex: 1, minWidth: 140, background: '#fff', padding: 12, borderRadius: 10 }}>
+          <div style={{ fontSize: 13 }}>Total Keluar</div>
+          <b style={{ color: 'red' }}>Rp {keluar.toLocaleString('id-ID')}</b>
+        </div>
+        <div style={{ flex: 1, minWidth: 140, background: '#fff', padding: 12, borderRadius: 10 }}>
+          <div style={{ fontSize: 13 }}>Saldo</div>
+          <b>Rp {(masuk - keluar).toLocaleString('id-ID')}</b>
+        </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <button style={btn} onClick={() => onMenu('transaksi')}>📝 Transaksi</button>
-        <button style={btn} onClick={() => onMenu('memo')}>🧾 Memo</button>
-        {isAdmin && <button style={btn} onClick={() => onMenu('akun')}>🏦 Akun</button>}
-        {isAdmin && <button style={btn} onClick={() => onMenu('kategori')}>📂 Kategori</button>}
-        {isAdmin && <button style={btn} onClick={() => onMenu('toko')}>🏪 Kelola Toko</button>}
-        {isAdmin && <button style={btn} onClick={() => onMenu('user')}>👥 Kelola User</button>}
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
+        {can('transaksi') && <button onClick={() => onMenu('transaksi')} style={btn}>🧾 Transaksi</button>}
+        {can('memo') && <button onClick={() => onMenu('memo')} style={btn}>📝 Memo</button>}
+        {can('akun') && <button onClick={() => onMenu('akun')} style={btn}>💳 Akun</button>}
+        {can('kategori') && <button onClick={() => onMenu('kategori')} style={btn}>📂 Kategori</button>}
+        {can('toko') && <button onClick={() => onMenu('toko')} style={btn}>🏪 Kelola Toko</button>}
+        {can('user') && <button onClick={() => onMenu('user')} style={btn}>👥 Kelola User</button>}
       </div>
-      {!isAdmin && <div style={{ fontSize: 12, color: '#888', textAlign: 'center', marginTop: 12 }}>Kasir hanya bisa Transaksi & Memo</div>}
     </div>
   )
 }
