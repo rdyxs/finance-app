@@ -1,107 +1,145 @@
 "use client"
 import { useState, useEffect } from 'react'
-import { supabase, formatJam } from '../supabase'
+import { supabase } from '../supabase'
 
-export default function Memo() {
-  const [memos, setMemos] = useState([])
-  const [judulBaru, setJudulBaru] = useState('')
-  const [selected, setSelected] = useState(null)
-  const [items, setItems] = useState([])
-  const [ket, setKet] = useState('')
-  const [nilai, setNilai] = useState('')
-  const [isAngka, setIsAngka] = useState(true)
+export default function Memo({ user, tokoId, toko }) {
+  const [list, setList] = useState([])
+  const [judul, setJudul] = useState('')
+  const [isi, setIsi] = useState('')
+  const [nominalStr, setNominalStr] = useState('')
+  const [editId, setEditId] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [showForm, setShowForm] = useState(false)
 
-  async function loadMemos() {
-    const { data } = await supabase.from('memos').select('*').order('id')
-    // Hitung total per memo
-    const withTotal = []
-    for (const m of (data || [])) {
-      const { data: its } = await supabase.from('memo_items').select('nilai,is_angka').eq('memo_id', m.id)
-      const total = (its || []).filter(i => i.is_angka).reduce((s, i) => s + Number(i.nilai || 0), 0)
-      const adaAngka = (its || []).some(i => i.is_angka)
-      withTotal.push({ ...m, total, adaAngka })
+  const tokoIdNum = tokoId ? Number(tokoId) : null
+
+  function nilai(m) { return Number(m.jumlah ?? m.nominal ?? m.amount ?? 0) || 0 }
+  function parseNominal(str) {
+    if (!str) return 0
+    let s = String(str).trim()
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+    else s = s.replace(/\./g, '')
+    s = s.replace(/[^0-9.]/g, '')
+    return Number(s) || 0
+  }
+  function formatKetik(str) {
+    if (!str) return ''
+    const parts = String(str).split(',')
+    const intPart = parts[0].replace(/[^0-9]/g, '')
+    if (!intPart) return parts.length > 1 ? ',' + (parts[1] || '') : ''
+    const grouped = Number(intPart).toLocaleString('id-ID')
+    if (parts.length > 1) return grouped + ',' + parts[1].replace(/[^0-9]/g, '').slice(0, 2)
+    return grouped
+  }
+
+  async function load() {
+    if (!tokoIdNum) { setList([]); setLoading(false); return }
+    setLoading(true)
+    let r = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+    if (r.error) {
+      const r2 = await supabase.from('memo').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+      r = r2
     }
-    setMemos(withTotal)
+    setList(r.data || [])
+    setLoading(false)
   }
-  async function loadItems(memoId) {
-    const { data } = await supabase.from('memo_items').select('*').eq('memo_id', memoId).order('id')
-    setItems(data || [])
-  }
-  useEffect(() => { loadMemos() }, [])
+  useEffect(() => { load() }, [tokoId])
 
-  async function tambahMemo() {
-    if (!judulBaru) return alert('Isi judul memo')
-    await supabase.from('memos').insert({ judul: judulBaru })
-    setJudulBaru(''); loadMemos()
+  function bukaTambah() { setEditId(null); setJudul(''); setIsi(''); setNominalStr(''); setShowForm(true) }
+  function bukaEdit(x) {
+    setEditId(x.id)
+    setJudul(x.judul || x.title || x.nama || '')
+    setIsi(x.isi || x.keterangan || x.deskripsi || x.content || '')
+    setNominalStr(nilai(x) ? new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(nilai(x)) : '')
+    setShowForm(true)
   }
-  async function bukaMemo(m) {
-    setSelected(m); loadItems(m.id)
-  }
-  async function tambahItem() {
-    if (!ket && !nilai) return alert('Isi keterangan / nilai')
-    await supabase.from('memo_items').insert({
-      memo_id: selected.id, keterangan: ket,
-      nilai: isAngka ? Number(nilai || 0) : 0, is_angka: isAngka
-    })
-    setKet(''); setNilai(''); loadItems(selected.id); loadMemos()
-  }
-  async function hapusItem(id) {
-    if (!confirm('Hapus baris ini?')) return
-    await supabase.from('memo_items').delete().eq('id', id)
-    loadItems(selected.id); loadMemos()
-  }
+  function tutupForm() { setShowForm(false); setEditId(null); setJudul(''); setIsi(''); setNominalStr('') }
 
-  const total = items.filter(i => i.is_angka).reduce((s, i) => s + Number(i.nilai || 0), 0)
-
-  // Kalau lagi buka 1 memo, tampil tabelnya
-  if (selected) {
-    return (
-      <div style={{ padding: 16, maxWidth: 600, margin: '0 auto', width: '100%' }}>
-        <button onClick={() => { setSelected(null); loadMemos() }} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>← Kembali</button>
-        <h2 style={{ marginTop: 12 }}>{selected.judul}</h2>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <input value={ket} onChange={e => setKet(e.target.value)} placeholder="Keterangan / teks"
-            style={{ width: '100%', padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input type="checkbox" checked={isAngka} onChange={e => setIsAngka(e.target.checked)} /> Ini angka (dijumlah)
-          </label>
-          {isAngka && <input type="number" value={nilai} onChange={e => setNilai(e.target.value)} placeholder="Nilai"
-            style={{ width: '100%', padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />}
-          <button onClick={tambahItem} style={{ padding: 12, borderRadius: 8, background: '#111', color: '#fff', border: 'none' }}>Tambah Baris</button>
-        </div>
-
-        <div style={{ marginTop: 16 }}>
-          {items.map(it => (
-            <div key={it.id} style={{ padding: 12, border: '1px solid #eee', borderRadius: 10, marginBottom: 8, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <div><b>{it.keterangan || '-'}</b><div style={{ fontSize: 12, color: '#666' }}>{it.is_angka ? `Rp ${Number(it.nilai).toLocaleString('id-ID')}` : 'Teks'} | {formatJam(it.updated_at)}</div></div>
-              <button onClick={() => hapusItem(it.id)} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #ddd', background: '#fee' }}>Hapus</button>
-            </div>
-          ))}
-        </div>
-        <div style={{ padding: 14, background: '#111', color: '#fff', borderRadius: 10, marginTop: 12, display: 'flex', justifyContent: 'space-between' }}>
-          <b>Total</b><b>Rp {total.toLocaleString('id-ID')}</b>
-        </div>
-      </div>
-    )
+  async function simpan() {
+    if (!judul.trim()) return alert('Judul memo belum diisi')
+    if (!tokoIdNum) return alert('Pilih toko dulu')
+    const jumlah = parseNominal(nominalStr)
+    const now = new Date().toISOString()
+    const namaUser = user?.nama || user?.username || '-'
+    const payload = { judul: judul.trim(), isi: isi.trim(), jumlah, updated_at: now, updated_by: namaUser }
+    // Coba simpan ke memos, kalau gagal coba ke memo
+    if (editId) {
+      let { error } = await supabase.from('memos').update(payload).eq('id', editId).eq('toko_id', tokoIdNum)
+      if (error) {
+        const r2 = await supabase.from('memo').update(payload).eq('id', editId).eq('toko_id', tokoIdNum)
+        if (r2.error) return alert(r2.error.message)
+      }
+    } else {
+      let { error } = await supabase.from('memos').insert([{ ...payload, toko_id: tokoIdNum, created_by: namaUser }])
+      if (error) {
+        const r2 = await supabase.from('memo').insert([{ ...payload, toko_id: tokoIdNum, created_by: namaUser }])
+        if (r2.error) return alert(r2.error.message)
+      }
+    }
+    tutupForm(); load()
   }
 
-  // Kalau belum buka, tampil daftar judul
+  async function hapus(x) {
+    if (!confirm(`Yakin hapus memo "${x.judul || x.title || x.nama}"?`)) return
+    let { error } = await supabase.from('memos').delete().eq('id', x.id).eq('toko_id', tokoIdNum)
+    if (error) {
+      const r2 = await supabase.from('memo').delete().eq('id', x.id).eq('toko_id', tokoIdNum)
+      if (r2.error) return alert(r2.error.message)
+    }
+    load()
+  }
+
+  function fmt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
+
   return (
-    <div style={{ padding: 16, maxWidth: 600, margin: '0 auto', width: '100%' }}>
-      <h2>Memo</h2>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input value={judulBaru} onChange={e => setJudulBaru(e.target.value)} placeholder="Judul memo baru"
-          style={{ flex: 1, padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-        <button onClick={tambahMemo} style={{ padding: '12px 16px', borderRadius: 8, background: '#111', color: '#fff', border: 'none' }}>Tambah</button>
+    <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
+      {/* HEADER SAMA KAYAK KATEGORI / AKUN */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <b style={{ color: '#2563eb', fontSize: 16 }}>Memo</b>
+        <button onClick={showForm && !editId ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && !editId ? 'Tutup' : '+ Tambah Memo'}</button>
       </div>
-      <div style={{ marginTop: 16 }}>
-        {memos.map(m => (
-          <div key={m.id} onClick={() => bukaMemo(m)} style={{ padding: 14, border: '1px solid #eee', borderRadius: 10, marginBottom: 8, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div><b>{m.judul}</b><div style={{ fontSize: 12, color: '#666' }}>{formatJam(m.updated_at)}</div></div>
-            {m.adaAngka && <b>Rp {Number(m.total).toLocaleString('id-ID')}</b>}
+
+      {/* FORM - CUMA MUNCUL KALAU KLIK + TAMBAH / EDIT, SAMA KAYAK KATEGORI */}
+      {showForm && (
+        <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+          <b style={{ fontSize: 14 }}>{editId ? 'Edit Memo' : 'Tambah Memo'}</b>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Judul Memo</label>
+          <input autoFocus value={judul} onChange={e => setJudul(e.target.value)} placeholder="Judul memo baru" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Isi Memo</label>
+          <textarea value={isi} onChange={e => setIsi(e.target.value)} placeholder="Isi memo..." rows={3} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14, fontFamily: 'inherit' }} />
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Nominal (Opsional)</label>
+          <input value={nominalStr} onChange={e => { const v = e.target.value; if (!/^[0-9.,]*$/.test(v)) return; setNominalStr(formatKetik(v)) }} placeholder="0" inputMode="decimal" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0 12px', boxSizing: 'border-box', fontSize: 14 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            <button onClick={tutupForm} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
           </div>
-        ))}
-        {memos.length === 0 && <p style={{ color: '#888' }}>Belum ada memo</p>}
+        </div>
+      )}
+
+      <b style={{ fontSize: 14 }}>Daftar Memo {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
+      <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {loading && <div style={{ textAlign: 'center', color: '#888' }}>Loading...</div>}
+        {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada memo untuk toko ini. Klik + Tambah Memo.</div>}
+        {list.map(x => {
+          const judulMemo = x.judul || x.title || x.nama || '-'
+          const isiMemo = x.isi || x.keterangan || x.deskripsi || x.content || ''
+          return (
+            <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ minWidth: 0 }}>
+                <b style={{ fontSize: 14, color: '#2563eb' }}>{judulMemo}</b>
+                {isiMemo && <div style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>{isiMemo}</div>}
+                <div style={{ fontSize: 11, color: '#888' }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
+              </div>
+              <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 8 }}>
+                {nilai(x) > 0 && <b style={{ fontSize: 14 }}>Rp {fmt(nilai(x))}</b>}
+                <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 4 }}>
+                  <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
+                  <button onClick={() => hapus(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
+                </div>
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )
