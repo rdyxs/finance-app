@@ -10,9 +10,7 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
   const [showForm, setShowForm] = useState(false)
   const [mode, setMode] = useState('biasa')
   const [filterMenu, setFilterMenu] = useState('masuk')
-  const [hapusSemuaChecked, setHapusSemuaChecked] = useState(false)
 
-  // FILTER TANGGAL HISTORI - DEFAULT 1 BULAN TERAKHIR
   const hariIni = new Date().toISOString().slice(0, 10)
   const sebulanLalu = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10) })()
   const [tglMulai, setTglMulai] = useState(sebulanLalu)
@@ -68,21 +66,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
   function cariPasangan(x) {
     return list.find(t => t.id !== x.id && String(t.keterangan) === String(x.keterangan) && String(t.tanggal).slice(0, 10) === String(x.tanggal).slice(0, 10) && nilai(t) === nilai(x) && String(t.akun_id) !== String(x.akun_id))
-  }
-
-  // HAPUS SEMUA - HARUS OK 10x BARU KEHAPUS
-  async function prosesHapusSemua() {
-    if (list.length === 0) { alert('Tidak ada transaksi untuk dihapus.'); setHapusSemuaChecked(false); return }
-    for (let i = 1; i <= 10; i++) {
-      const ok = confirm(`PERINGATAN ${i}/10 - HAPUS SEMUA TRANSAKSI\n\nKamu akan menghapus TOTAL ${list.length} transaksi (MASUK + KELUAR + PINDAH DANA) untuk toko ${toko ? (toko.nama || toko.nama_toko || toko.name) : ''}.\n\nData yang sudah dihapus TIDAK BISA dikembalikan!\n\nKlik OK untuk lanjut ke peringatan ${i + 1}/10, atau Batal untuk BATALKAN SEMUA.`)
-      if (!ok) { alert('Hapus semua DIBATALKAN. Tidak ada transaksi yang dihapus.'); setHapusSemuaChecked(false); return }
-    }
-    const akunIds = akuns.map(a => a.id)
-    const { error } = await supabase.from('transaksis').delete().in('akun_id', akunIds)
-    if (error) { alert(error.message); setHapusSemuaChecked(false); return }
-    alert(`Berhasil! ${list.length} transaksi sudah dihapus semua.`)
-    setHapusSemuaChecked(false)
-    load()
   }
 
   async function getKategoriPindahId() {
@@ -232,7 +215,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
   function fmtRp(n) { return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0) }
   function fmtTgl(s) { if (!s) return '-'; return new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
 
-  // FILTER: MENU + TANGGAL MULAI S/D AKHIR
   const listFilter = list.filter(t => {
     const tgl = String(t.tanggal || '').slice(0, 10)
     if (tglMulai && tgl < tglMulai) return false
@@ -246,21 +228,11 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* BAR ATAS + CENTANG HAPUS SEMUA DI SEBELAH PINDAH DANA */}
+      {/* BAR ATAS - TANPA HAPUS SEMUA, HAPUS SEMUA PINDAH KE MENU AKUN */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', justifyContent: 'flex-start' }}>
         <button onClick={() => resetForm('masuk', 'biasa', 'masuk')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>MASUK</button>
         <button onClick={() => resetForm('keluar', 'biasa', 'keluar')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>KELUAR</button>
         <button onClick={() => resetForm('keluar', 'pindah', 'pindah')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>PINDAH DANA</button>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', borderRadius: 8, background: hapusSemuaChecked ? '#fee2e2' : '#fff', border: '1px solid #dc2626', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', color: '#dc2626' }}>
-          <input type="checkbox" checked={hapusSemuaChecked} onChange={e => {
-            if (e.target.checked) {
-              setHapusSemuaChecked(true)
-              // JALANKAN 10x PERINGATAN
-              setTimeout(() => prosesHapusSemua(), 50)
-            } else setHapusSemuaChecked(false)
-          }} style={{ width: 16, height: 16, accentColor: '#dc2626', cursor: 'pointer' }} />
-          Hapus Semua
-        </label>
       </div>
 
       {showForm && (
@@ -315,9 +287,8 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
       )}
 
       <b style={{ fontSize: 14 }}>Daftar Transaksi {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''} - {judulFilter}</b>
-      <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>Klik 1 baris untuk edit / hapus.</div>
+      {/* BARIS "Klik 1 baris..." DIHAPUS */}
 
-      {/* FILTER TANGGAL MULAI S/D AKHIR - DEFAULT 1 BULAN TERAKHIR */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', margin: '10px 0', flexWrap: 'wrap' }}>
         <div>
           <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label>
@@ -342,7 +313,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
             <div key={x.id} onClick={() => bukaEdit(x)} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: 13, fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fmtTgl(x.tanggal)} • {namaAkun(x.akun_id)} • {kat} • {ket}</div>
-                {/* HANYA USER + TANGGAL JAM UPDATE, TANPA KATA "Terakhir update" */}
                 <div style={{ fontSize: 11, color: '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.updated_by || x.created_by || '-'} • {x.updated_at ? new Date(x.updated_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'}</div>
               </div>
               <div style={{ textAlign: 'right', flexShrink: 0 }}>
