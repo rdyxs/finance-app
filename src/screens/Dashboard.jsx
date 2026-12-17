@@ -22,9 +22,30 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const tokoIdNum = tokoId ? Number(tokoId) : null
   function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
+
+  // Parse isi memo per-barang: "Shopping | 5.000" -> "Shopping - Rp 5,000.00", "Tidur" -> "Tidur"
   function isiMemoList(m) {
     const raw = m?.keterangan || m?.isi || m?.deskripsi || m?.content || ''
-    return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
+    return String(raw).split('\n').map(s => s.trim()).filter(Boolean).map(line => {
+      if (line.includes('|')) {
+        const [nama, nom] = line.split('|')
+        let s = String(nom || '').trim()
+        if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+        else s = s.replace(/\./g, '')
+        const n = Number(s.replace(/[^0-9.]/g, '')) || 0
+        return n > 0 ? `${(nama || '').trim()} - Rp ${fmt(n)}` : (nama || '').trim()
+      }
+      // Format lama: "Nama - 5000"
+      const mm = line.match(/^(.*)\s+-\s+([0-9.,]+)\s*$/)
+      if (mm) {
+        let s = String(mm[2]).trim()
+        if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+        else s = s.replace(/\./g, '')
+        const n = Number(s.replace(/[^0-9.]/g, '')) || 0
+        if (n > 0) return `${mm[1].trim()} - Rp ${fmt(n)}`
+      }
+      return line
+    })
   }
 
   useEffect(() => {
@@ -226,7 +247,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
       </div>
 
-      {/* DETAIL MEMO YANG DI-KLIK - MUNCUL DI SINI */}
+      {/* DETAIL MEMO YANG DI-KLIK - MUNCUL DI SINI, PER-BARANG ADA NOMINAL */}
       {selectedMemo && (
         <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -236,9 +257,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           {isiMemoList(selectedMemo).length > 0 ? isiMemoList(selectedMemo).map((line, idx) => (
             <div key={idx} style={{ fontSize: 14, fontWeight: 'bold', marginTop: 4 }}>• {line}</div>
           )) : <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>(Tidak ada isi memo)</div>}
-          <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8 }}>
             <span style={{ fontSize: 12, color: '#888' }}>{selectedMemo.created_at ? new Date(selectedMemo.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</span>
-            <b style={{ fontSize: 15 }}>Rp {fmt(nilai(selectedMemo))}</b>
+            <span style={{ fontSize: 13, fontWeight: 'bold' }}>Total: Rp {fmt(nilai(selectedMemo))}</span>
           </div>
           <button onClick={() => onMenu && onMenu('memo')} style={{ width: '100%', marginTop: 10, padding: 10, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Edit di Menu Memo ›</button>
         </div>
