@@ -10,14 +10,13 @@ const ALL_MENUS = [
   { id: 'toko', label: 'Kelola Toko' },
   { id: 'user', label: 'Kelola User' },
 ]
-const PERMS = [
+const GLOBAL_PERMS = [
   { id: 'read', label: 'Lihat' },
   { id: 'add', label: 'Tambah' },
   { id: 'edit', label: 'Edit' },
   { id: 'delete', label: 'Hapus' },
 ]
 
-// Biar user lama yang masih array tetep kebaca
 function normalizeAllowed(raw) {
   if (!raw) return {}
   if (Array.isArray(raw)) {
@@ -27,53 +26,47 @@ function normalizeAllowed(raw) {
   }
   return raw
 }
-function formatAkses(u) {
-  const p = normalizeAllowed(u.allowed_menus)
-  return ALL_MENUS.filter(m => p[m.id] && p[m.id].length > 0).map(m => {
-    const arr = p[m.id]
-    const labels = arr.map(x => PERMS.find(p2 => p2.id === x)?.label || x).join(', ')
-    return `${m.label} (${labels})`
-  }).join(' | ') || '-'
-}
 
 export default function KelolaUser(props) {
   const [users, setUsers] = useState([])
+  const [tokos, setTokos] = useState([])
   const [nama, setNama] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [perms, setPerms] = useState({})
+  const [menus, setMenus] = useState([])
+  const [globalPerms, setGlobalPerms] = useState(['read'])
+  const [allowedTokos, setAllowedTokos] = useState([])
   const [editId, setEditId] = useState(null)
   const [showForm, setShowForm] = useState(false)
 
   async function load() {
-    const { data, error } = await supabase.from('app_users').select('*').order('created_at', { ascending: false })
-    if (error) { alert('Gagal load user: ' + error.message); return }
+    const { data } = await supabase.from('app_users').select('*').order('created_at', { ascending: false })
     if (data) setUsers(data)
+    let t = await supabase.from('tokos').select('*').order('created_at', { ascending: false })
+    if (t.error) {
+      const t2 = await supabase.from('toko').select('*').order('created_at', { ascending: false })
+      t = t2
+    }
+    if (t.data) setTokos(t.data)
   }
   useEffect(() => { load() }, [])
 
-  function togglePerm(menuId, permId) {
-    const cur = perms[menuId] || []
-    let next
-    if (cur.includes(permId)) next = cur.filter(x => x !== permId)
-    else next = [...cur, permId]
-    const np = { ...perms }
-    if (next.length === 0) delete np[menuId]
-    else np[menuId] = next
-    setPerms(np)
+  function toggleMenu(id) {
+    if (menus.includes(id)) setMenus(menus.filter(x => x !== id))
+    else setMenus([...menus, id])
   }
-
-  function toggleAllMenu(menuId, checked) {
-    const np = { ...perms }
-    if (checked) np[menuId] = ['read', 'add', 'edit', 'delete']
-    else delete np[menuId]
-    setPerms(np)
+  function toggleGlobal(id) {
+    if (globalPerms.includes(id)) setGlobalPerms(globalPerms.filter(x => x !== id))
+    else setGlobalPerms([...globalPerms, id])
+  }
+  function toggleToko(id) {
+    if (allowedTokos.includes(id)) setAllowedTokos(allowedTokos.filter(x => x !== id))
+    else setAllowedTokos([...allowedTokos, id])
   }
 
   function resetForm() {
-    setNama(''); setEmail(''); setPassword(''); setPerms({}); setEditId(null); setShowForm(false)
+    setNama(''); setEmail(''); setPassword(''); setMenus([]); setGlobalPerms(['read']); setAllowedTokos([]); setEditId(null); setShowForm(false)
   }
-
   function bukaTambah() {
     resetForm()
     setShowForm(true)
@@ -84,7 +77,9 @@ export default function KelolaUser(props) {
     e.preventDefault()
     if (!nama.trim() || !email.trim()) { alert('Nama & Email wajib'); return }
     if (!editId && !password.trim()) { alert('Password wajib untuk user baru'); return }
-    const payload = { nama: nama.trim(), email: email.trim(), allowed_menus: perms }
+    const allowed_menus = {}
+    menus.forEach(m => { allowed_menus[m] = globalPerms })
+    const payload = { nama: nama.trim(), email: email.trim(), allowed_menus, allowed_tokos: allowedTokos }
     if (password.trim()) payload.password = password.trim()
     if (editId) {
       const { error } = await supabase.from('app_users').update(payload).eq('id', editId)
@@ -99,7 +94,12 @@ export default function KelolaUser(props) {
   }
 
   function mulaiEdit(u) {
-    setEditId(u.id); setNama(u.nama || ''); setEmail(u.email || ''); setPassword(''); setPerms(normalizeAllowed(u.allowed_menus)); setShowForm(true)
+    const p = normalizeAllowed(u.allowed_menus)
+    const mList = Object.keys(p)
+    // ambil perms dari menu pertama sebagai global, biar simpel
+    const g = mList.length > 0 ? (p[mList[0]] || ['read']) : ['read']
+    setEditId(u.id); setNama(u.nama || ''); setEmail(u.email || ''); setPassword('')
+    setMenus(mList); setGlobalPerms(g); setAllowedTokos(u.allowed_tokos || []); setShowForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -107,6 +107,20 @@ export default function KelolaUser(props) {
     if (!confirm('Hapus user ini?')) return
     await supabase.from('app_users').delete().eq('id', id)
     load()
+  }
+
+  function formatAkses(u) {
+    const p = normalizeAllowed(u.allowed_menus)
+    const menuStr = Object.keys(p).map(m => {
+      const label = ALL_MENUS.find(x => x.id === m)?.label || m
+      const perms = (p[m] || []).map(x => GLOBAL_PERMS.find(y => y.id === x)?.label || x).join(', ')
+      return `${label} (${perms})`
+    }).join(' | ') || '-'
+    const tokoStr = (u.allowed_tokos || []).map(tid => {
+      const t = tokos.find(x => String(x.id) === String(tid))
+      return t ? (t.nama || t.nama_toko || t.name) : null
+    }).filter(Boolean).join(', ')
+    return { menuStr, tokoStr }
   }
 
   return (
@@ -122,30 +136,36 @@ export default function KelolaUser(props) {
         <input placeholder="Nama" value={nama} onChange={e => setNama(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
         <input placeholder="Email / Username" value={email} onChange={e => setEmail(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
         <input placeholder={editId ? 'Password baru (kosongkan jika tidak ganti)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
+
         <b>Akses Menu:</b>
-        <div style={{ fontSize: 12, color: '#888' }}>Centang menu-nya, lalu centang Lihat / Tambah / Edit / Hapus. Kalau cuma Lihat = Read Only.</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {ALL_MENUS.map(m => {
-            const cur = perms[m.id] || []
-            const allChecked = cur.length === 4
-            return (
-              <div key={m.id} style={{ background: '#f3f4f6', padding: '10px', borderRadius: 8 }}>
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 'bold' }}>
-                  <input type="checkbox" checked={cur.length > 0} onChange={(e) => toggleAllMenu(m.id, e.target.checked)} /> {m.label}
-                </label>
-                {cur.length > 0 && (
-                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 6, marginLeft: 24 }}>
-                    {PERMS.map(p => (
-                      <label key={p.id} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 13 }}>
-                        <input type="checkbox" checked={cur.includes(p.id)} onChange={() => togglePerm(m.id, p.id)} /> {p.label}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {ALL_MENUS.map(m => (
+            <label key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#f3f4f6', padding: '8px 10px', borderRadius: 8 }}>
+              <input type="checkbox" checked={menus.includes(m.id)} onChange={() => toggleMenu(m.id)} /> {m.label}
+            </label>
+          ))}
         </div>
+
+        <b>Akses Menu:</b>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', background: '#eef2ff', padding: '10px', borderRadius: 8 }}>
+          {GLOBAL_PERMS.map(p => (
+            <label key={p.id} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 14, fontWeight: 'bold' }}>
+              <input type="checkbox" checked={globalPerms.includes(p.id)} onChange={() => toggleGlobal(p.id)} /> {p.label}
+            </label>
+          ))}
+        </div>
+        <div style={{ fontSize: 12, color: '#888' }}>Kalau cuma Lihat = Read Only. Berlaku untuk semua menu yang dicentang di atas.</div>
+
+        <b>Akses Toko:</b>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {tokos.map(t => (
+            <label key={t.id} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#f3f4f6', padding: '8px 10px', borderRadius: 8 }}>
+              <input type="checkbox" checked={allowedTokos.includes(t.id) || allowedTokos.includes(String(t.id))} onChange={() => toggleToko(t.id)} /> {t.nama || t.nama_toko || t.name}
+            </label>
+          ))}
+          {tokos.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada toko. Tambah dulu di Kelola Toko.</div>}
+        </div>
+
         <div style={{ display: 'flex', gap: 8 }}>
           <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold' }}>Simpan</button>
           <button type="button" onClick={resetForm} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold' }}>Batal</button>
@@ -155,18 +175,22 @@ export default function KelolaUser(props) {
 
       <b>Daftar User</b>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-        {users.map(u => (
+        {users.map(u => {
+          const { menuStr, tokoStr } = formatAkses(u)
+          return (
           <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
             <div style={{ flex: 1 }}>
               <b>{u.nama}</b> <span style={{ fontSize: 12, color: '#888' }}>{u.email}</span><br />
-              <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 4, lineHeight: 1.5 }}>{formatAkses(u)}</div>
+              <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 4, lineHeight: 1.5 }}>{menuStr}</div>
+              <div style={{ fontSize: 12, color: '#16a34a', marginTop: 2, lineHeight: 1.5 }}>🏪 Toko: {tokoStr || '-'}</div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
               <button onClick={() => mulaiEdit(u)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef' }}>Edit</button>
               <button onClick={() => hapus(u.id)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#fee' }}>Hapus</button>
             </div>
           </div>
-        ))}
+          )
+        })}
         {users.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada user.</div>}
       </div>
     </div>
