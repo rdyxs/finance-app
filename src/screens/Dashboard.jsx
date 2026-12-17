@@ -7,7 +7,10 @@ export default function Dashboard({ user, onMenu }) {
   const [keluar, setKeluar] = useState(0)
 
   const can = (m) => {
-    return (user.allowed_menus || []).includes(m)
+    const a = user.allowed_menus
+    if (!a) return false
+    if (Array.isArray(a)) return a.includes(m)
+    return !!(a[m] && a[m].includes('read'))
   }
 
   async function load() {
