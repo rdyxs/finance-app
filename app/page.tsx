@@ -39,6 +39,7 @@ export default function Home() {
     setLoading(false)
   }, [])
 
+  // TAHAN TOMBOL BACK HP - JANGAN LANGSUNG KELUAR
   useEffect(() => {
     if (!user) return
     window.history.pushState({ app: true }, '')
@@ -58,6 +59,7 @@ export default function Home() {
     return () => window.removeEventListener('popstate', handleBack)
   }, [user, showLogout])
 
+  // PERINGATAN KALAU REFRESH / TUTUP TAB
   useEffect(() => {
     function handleBeforeUnload(e) {
       if (!user) return
@@ -95,10 +97,11 @@ export default function Home() {
     setShowLogout(false)
     setUser(null); setMenu('dashboard'); localStorage.removeItem('finance_user')
   }
+
+  // GANTI TOKO - TETEP DI MENU YANG LAGI DIBUKA, JANGAN BALIK KE DASHBOARD
   function gantiToko(id) {
     setTokoAktif(id)
     localStorage.setItem('finance_toko', id)
-    setMenu('dashboard')
   }
 
   if (loading) return <div style={{ padding: 20, textAlign: 'center' }}>Loading...</div>
