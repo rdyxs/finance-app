@@ -5,6 +5,7 @@ import { supabase } from '../supabase'
 export default function Akun({ user, tokoId, toko }) {
   const [list, setList] = useState([])
   const [nama, setNama] = useState('')
+  const [keterangan, setKeterangan] = useState('')
   const [editId, setEditId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
@@ -20,39 +21,32 @@ export default function Akun({ user, tokoId, toko }) {
   }
   useEffect(() => { load() }, [tokoId])
 
-  function bukaTambah() { setEditId(null); setNama(''); setShowForm(true) }
-  function bukaEdit(x) { setEditId(x.id); setNama(x.nama); setShowForm(true) }
-  function tutupForm() { setShowForm(false); setEditId(null); setNama('') }
+  function bukaTambah() { setEditId(null); setNama(''); setKeterangan(''); setShowForm(true) }
+  function bukaEdit(x) { setEditId(x.id); setNama(x.nama); setKeterangan(x.keterangan || ''); setShowForm(true) }
+  function tutupForm() { setShowForm(false); setEditId(null); setNama(''); setKeterangan('') }
 
   async function simpan() {
     if (!nama.trim()) return alert('Nama akun belum diisi')
     if (!tokoIdNum) return alert('Pilih toko dulu')
     if (editId) {
-      const { error } = await supabase.from('akuns').update({ nama: nama.trim() }).eq('id', editId).eq('toko_id', tokoIdNum)
+      const { error } = await supabase.from('akuns').update({ nama: nama.trim(), keterangan: keterangan.trim() }).eq('id', editId).eq('toko_id', tokoIdNum)
       if (error) return alert(error.message)
     } else {
-      const { error } = await supabase.from('akuns').insert([{ nama: nama.trim(), toko_id: tokoIdNum }])
+      const { error } = await supabase.from('akuns').insert([{ nama: nama.trim(), keterangan: keterangan.trim(), toko_id: tokoIdNum }])
       if (error) return alert(error.message)
     }
     tutupForm(); load()
   }
 
-  // HAPUS AKUN + SEMUA TRANSAKSI DI DALAMNYA - HARUS OK 10x
   async function hapus(x) {
-    // 1. HITUNG DULU ADA BERAPA TRANSAKSI DI DALAM AKUN INI
     const { data: trx } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id,jenis').eq('akun_id', x.id)
     const listTrx = trx || []
     const jumlahTrx = listTrx.length
-
-    // 2. PERINGATAN 10x
     for (let i = 1; i <= 10; i++) {
       const ok = confirm(`PERINGATAN ${i}/10 - HAPUS AKUN ${x.nama}\n\nAkun ${x.nama} punya ${jumlahTrx} transaksi di dalamnya.\n\nSemua transaksi di dalam ${x.nama} akan DIHAPUS TOTAL + akun ${x.nama} ikut terhapus.\nData yang sudah dihapus TIDAK BISA dikembalikan!\n\nKlik OK untuk lanjut ke peringatan ${i + 1}/10, atau Batal untuk BATALKAN SEMUA.`)
       if (!ok) { alert('Hapus DIBATALKAN. Tidak ada yang dihapus.'); return }
     }
-
-    // 3. HAPUS TRANSAKSI DI DALAM AKUN INI
     if (jumlahTrx > 0) {
-      // Cari pasangan PINDAH DANA di akun lain, biar ikut kehapus & nggak jomplang
       const idsHapus = listTrx.map(t => t.id)
       const pindahList = listTrx.filter(t => String(t.keterangan || '').startsWith('[Pindah Dana]'))
       if (pindahList.length > 0) {
@@ -65,8 +59,6 @@ export default function Akun({ user, tokoId, toko }) {
       const { error: eTrx } = await supabase.from('transaksis').delete().in('id', idsHapus)
       if (eTrx) return alert(eTrx.message)
     }
-
-    // 4. BARU HAPUS AKUN-NYA
     const { error } = await supabase.from('akuns').delete().eq('id', x.id).eq('toko_id', tokoIdNum)
     if (error) return alert(error.message)
     alert(`Berhasil! Akun ${x.nama} + ${jumlahTrx} transaksi di dalamnya sudah dihapus semua.`)
@@ -83,7 +75,11 @@ export default function Akun({ user, tokoId, toko }) {
       {showForm && (
         <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           <b style={{ fontSize: 14 }}>{editId ? 'Edit Akun' : 'Tambah Akun'}</b>
-          <input autoFocus value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama akun, misal: NEO" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '10px 0', boxSizing: 'border-box', fontSize: 14 }} onKeyDown={e => { if (e.key === 'Enter') simpan() }} />
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Nama Akun</label>
+          <input autoFocus value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama akun, misal: NEO" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          {/* INPUT KETERANGAN - HANYA DI MENU AKUN */}
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Keterangan</label>
+          <input value={keterangan} onChange={e => setKeterangan(e.target.value)} placeholder="Keterangan akun, misal: Rekening Neo Commerce" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0 12px', boxSizing: 'border-box', fontSize: 14 }} onKeyDown={e => { if (e.key === 'Enter') simpan() }} />
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
             <button onClick={tutupForm} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
@@ -97,11 +93,13 @@ export default function Akun({ user, tokoId, toko }) {
         {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada akun untuk toko ini. Klik + Tambah Akun.</div>}
         {list.map(x => (
           <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <b style={{ fontSize: 14 }}>{x.nama}</b>
+              {/* KETERANGAN TAMPIL HANYA DI MENU AKUN */}
+              {x.keterangan && <div style={{ fontSize: 12, color: '#555' }}>{x.keterangan}</div>}
               <div style={{ fontSize: 11, color: '#888' }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 8 }}>
               <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
               <button onClick={() => hapus(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
             </div>
