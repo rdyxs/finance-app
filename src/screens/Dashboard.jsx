@@ -11,9 +11,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [kategoris, setKategoris] = useState({})
   const [loadingHistori, setLoadingHistori] = useState(false)
   const [filterHistori, setFilterHistori] = useState('semua')
+  const [memos, setMemos] = useState([])
 
   const hariIni = new Date().toISOString().slice(0, 10)
-  // DEFAULT 1 MINGGU TERAKHIR (7 HARI, TERMASUK HARI INI)
   const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
   const [tglMulai, setTglMulai] = useState(semingguLalu)
   const [tglAkhir, setTglAkhir] = useState(hariIni)
@@ -23,7 +23,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
 
   useEffect(() => {
-    if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setLoading(false); return }
+    if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setLoading(false); return }
     setSelectedAkun(null)
     load()
   }, [tokoId])
@@ -54,6 +54,15 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= jumlah
     })
     setSaldoPerAkun(saldoMap)
+    // MEMO TOKO INI
+    let listMemo = []
+    const rMemo = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+    if (!rMemo.error) listMemo = rMemo.data || []
+    else {
+      const rMemo2 = await supabase.from('memo').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+      if (!rMemo2.error) listMemo = rMemo2.data || []
+    }
+    setMemos(listMemo)
     setLoading(false)
   }
 
@@ -124,7 +133,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
           </select>
         </div>
-
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label>
@@ -136,20 +144,17 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             <input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
           </div>
         </div>
-
         <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
           <button onClick={() => setFilterHistori('semua')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'semua' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'semua' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Semua</button>
           <button onClick={() => setFilterHistori('masuk')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'masuk' ? '#16a34a' : '#e5e7eb', color: filterHistori === 'masuk' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Masuk</button>
           <button onClick={() => setFilterHistori('keluar')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'keluar' ? '#dc2626' : '#e5e7eb', color: filterHistori === 'keluar' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Keluar</button>
           <button onClick={() => setFilterHistori('pindah')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'pindah' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Pindah Dana</button>
         </div>
-
         <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 140, background: '#dcfce7', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#166534' }}>Jumlah Masuk</div><b style={{ color: '#166534' }}>Rp {fmt(jumlahMasukHistori)}</b></div>
           <div style={{ flex: 1, minWidth: 140, background: '#fee2e2', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#991b1b' }}>Jumlah Keluar</div><b style={{ color: '#991b1b' }}>Rp {fmt(jumlahKeluarHistori)}</b></div>
           <div style={{ flex: 1, minWidth: 140, background: '#fef9c3', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#854d0e' }}>Saldo Akhir</div><b style={{ color: '#854d0e' }}>Rp {fmt(saldoAkhirHistori)}</b></div>
         </div>
-
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
             <thead>
@@ -194,6 +199,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
+      {/* TABEL DAFTAR AKUN - TETAP */}
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
           <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
@@ -212,13 +218,24 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>{fmt(totalSaldo)}</div>
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+
+      {/* TOMBOL BAWAH - TINGGAL TRANSAKSI + MEMO, AKUN / KATEGORI / KELOLA TOKO / KELOLA USER DIHAPUS */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
         <button onClick={() => onMenu && onMenu('transaksi')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Transaksi</button>
         <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
-        <button onClick={() => onMenu && onMenu('akun')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Akun</button>
-        <button onClick={() => onMenu && onMenu('kategori')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Kategori</button>
-        <button onClick={() => onMenu && onMenu('toko')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Kelola Toko</button>
-        <button onClick={() => onMenu && onMenu('user')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Kelola User</button>
+      </div>
+
+      {/* TABEL JUDUL MEMO - SAMA KAYAK DAFTAR AKUN */}
+      <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000' }}>
+        <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
+          <div style={{ flex: 1, padding: '6px 10px' }}>Judul Memo</div>
+        </div>
+        {memos.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada memo untuk toko ini.</div>}
+        {memos.map((m, i) => (
+          <div key={m.id} onClick={() => onMenu && onMenu('memo')} style={{ display: 'flex', background: i % 2 === 0 ? '#ffffff' : '#d9eefb', borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
+            <div style={{ flex: 1, padding: '6px 10px', fontWeight: 'bold' }}>{m.judul || m.title || m.nama || '-'} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
+          </div>
+        ))}
       </div>
     </div>
   )
