@@ -12,6 +12,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [loadingHistori, setLoadingHistori] = useState(false)
   const [filterHistori, setFilterHistori] = useState('semua')
   const [memos, setMemos] = useState([])
+  const [selectedMemo, setSelectedMemo] = useState(null)
 
   const hariIni = new Date().toISOString().slice(0, 10)
   const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
@@ -21,10 +22,15 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const tokoIdNum = tokoId ? Number(tokoId) : null
   function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
+  function isiMemoList(m) {
+    const raw = m?.keterangan || m?.isi || m?.deskripsi || m?.content || ''
+    return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
+  }
 
   useEffect(() => {
-    if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setLoading(false); return }
+    if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setLoading(false); return }
     setSelectedAkun(null)
+    setSelectedMemo(null)
     load()
   }, [tokoId])
 
@@ -54,10 +60,11 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= jumlah
     })
     setSaldoPerAkun(saldoMap)
-    // MEMO - TANPA toko_id, KARENA DI memos NGGAK ADA KOLOM ITU
+    // MEMO - TANPA toko_id, BIAR SAMA KAYAK MENU MEMO
     let listMemo = []
     const rMemo = await supabase.from('memos').select('*').order('created_at', { ascending: false })
     if (!rMemo.error) listMemo = rMemo.data || []
+    else console.log('memo error', rMemo.error)
     setMemos(listMemo)
     setLoading(false)
   }
@@ -219,14 +226,34 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
       </div>
 
+      {/* DETAIL MEMO YANG DI-KLIK - MUNCUL DI SINI */}
+      {selectedMemo && (
+        <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <b style={{ fontSize: 15, color: '#2563eb' }}>{selectedMemo.judul || selectedMemo.title || selectedMemo.nama || '-'}</b>
+            <button onClick={() => setSelectedMemo(null)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕ Tutup</button>
+          </div>
+          {isiMemoList(selectedMemo).length > 0 ? isiMemoList(selectedMemo).map((line, idx) => (
+            <div key={idx} style={{ fontSize: 14, fontWeight: 'bold', marginTop: 4 }}>• {line}</div>
+          )) : <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>(Tidak ada isi memo)</div>}
+          <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 12, color: '#888' }}>{selectedMemo.created_at ? new Date(selectedMemo.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</span>
+            <b style={{ fontSize: 15 }}>Rp {fmt(nilai(selectedMemo))}</b>
+          </div>
+          <button onClick={() => onMenu && onMenu('memo')} style={{ width: '100%', marginTop: 10, padding: 10, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Edit di Menu Memo ›</button>
+        </div>
+      )}
+
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000' }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
-          <div style={{ flex: 1, padding: '6px 10px' }}>Judul Memo</div>
+          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Judul Memo</div>
+          <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>Nominal</div>
         </div>
         {memos.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada memo untuk toko ini.</div>}
         {memos.map((m, i) => (
-          <div key={m.id} onClick={() => onMenu && onMenu('memo')} style={{ display: 'flex', background: i % 2 === 0 ? '#ffffff' : '#d9eefb', borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
-            <div style={{ flex: 1, padding: '6px 10px', fontWeight: 'bold' }}>{m.judul || m.title || m.nama || '-'} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
+          <div key={m.id} onClick={() => setSelectedMemo(selectedMemo?.id === m.id ? null : m)} style={{ display: 'flex', background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
+            <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold' }}>{m.judul || m.title || m.nama || '-'} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
+            <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold' }}>{nilai(m) > 0 ? fmt(nilai(m)) : '-'}</div>
           </div>
         ))}
       </div>
