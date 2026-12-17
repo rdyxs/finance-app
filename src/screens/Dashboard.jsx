@@ -2,6 +2,38 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 
+function parseNominal(str) {
+  if (!str) return 0
+  let s = String(str).trim()
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+  else s = s.replace(/\./g, '')
+  s = s.replace(/[^0-9.]/g, '')
+  return Number(s) || 0
+}
+function formatKetik(str) {
+  if (!str) return ''
+  const parts = String(str).split(',')
+  const intPart = parts[0].replace(/[^0-9]/g, '')
+  if (!intPart) return parts.length > 1 ? ',' + (parts[1] || '') : ''
+  const grouped = Number(intPart).toLocaleString('id-ID')
+  if (parts.length > 1) return grouped + ',' + parts[1].replace(/[^0-9]/g, '').slice(0, 2)
+  return grouped
+}
+function parseIsiKeItems(raw) {
+  const lines = String(raw || '').split('\n').map(s => s.trim()).filter(Boolean)
+  if (lines.length === 0) return [{ nama: '', nominal: '' }]
+  return lines.map(line => {
+    if (line.includes('|')) {
+      const [nama, nom] = line.split('|')
+      const n = parseNominal(nom || '')
+      return { nama: (nama || '').trim(), nominal: n ? n.toLocaleString('id-ID') : '' }
+    }
+    const m = line.match(/^(.*)\s+-\s+([0-9.,]+)\s*$/)
+    if (m && parseNominal(m[2]) > 0) return { nama: m[1].trim(), nominal: parseNominal(m[2]).toLocaleString('id-ID') }
+    return { nama: line, nominal: '' }
+  })
+}
+
 export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [akuns, setAkuns] = useState([])
   const [saldoPerAkun, setSaldoPerAkun] = useState({})
@@ -13,6 +45,8 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [filterHistori, setFilterHistori] = useState('semua')
   const [memos, setMemos] = useState([])
   const [selectedMemo, setSelectedMemo] = useState(null)
+  const [editJudul, setEditJudul] = useState('')
+  const [editItems, setEditItems] = useState([{ nama: '', nominal: '' }])
 
   const hariIni = new Date().toISOString().slice(0, 10)
   const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
@@ -22,31 +56,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const tokoIdNum = tokoId ? Number(tokoId) : null
   function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
-
-  // Parse isi memo per-barang: "Shopping | 5.000" -> "Shopping - Rp 5,000.00", "Tidur" -> "Tidur"
-  function isiMemoList(m) {
-    const raw = m?.keterangan || m?.isi || m?.deskripsi || m?.content || ''
-    return String(raw).split('\n').map(s => s.trim()).filter(Boolean).map(line => {
-      if (line.includes('|')) {
-        const [nama, nom] = line.split('|')
-        let s = String(nom || '').trim()
-        if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
-        else s = s.replace(/\./g, '')
-        const n = Number(s.replace(/[^0-9.]/g, '')) || 0
-        return n > 0 ? `${(nama || '').trim()} - Rp ${fmt(n)}` : (nama || '').trim()
-      }
-      // Format lama: "Nama - 5000"
-      const mm = line.match(/^(.*)\s+-\s+([0-9.,]+)\s*$/)
-      if (mm) {
-        let s = String(mm[2]).trim()
-        if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
-        else s = s.replace(/\./g, '')
-        const n = Number(s.replace(/[^0-9.]/g, '')) || 0
-        if (n > 0) return `${mm[1].trim()} - Rp ${fmt(n)}`
-      }
-      return line
-    })
-  }
+  const editTotal = editItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
 
   useEffect(() => {
     if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setLoading(false); return }
@@ -81,13 +91,45 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= jumlah
     })
     setSaldoPerAkun(saldoMap)
-    // MEMO - TANPA toko_id, BIAR SAMA KAYAK MENU MEMO
-    let listMemo = []
-    const rMemo = await supabase.from('memos').select('*').order('created_at', { ascending: false })
-    if (!rMemo.error) listMemo = rMemo.data || []
-    else console.log('memo error', rMemo.error)
-    setMemos(listMemo)
+    // MEMO PER-TOKO
+    const { data: listMemo, error: eMemo } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+    if (!eMemo) setMemos(listMemo || [])
+    else { console.log('memo error', eMemo); setMemos([]) }
     setLoading(false)
+  }
+
+  // KLIK MEMO DI DASHBOARD -> BUKA FORM EDIT MEMO-NYA
+  function bukaEditMemo(m) {
+    if (selectedMemo?.id === m.id) { setSelectedMemo(null); return }
+    setSelectedMemo(m)
+    setEditJudul(m.judul || m.title || m.nama || '')
+    setEditItems(parseIsiKeItems(m.keterangan || m.isi || m.deskripsi || m.content || ''))
+  }
+  function ubahEditItem(idx, key, val) {
+    setEditItems(prev => prev.map((it, i) => {
+      if (i !== idx) return it
+      if (key === 'nominal' && !/^[0-9.,]*$/.test(val)) return it
+      if (key === 'nominal') return { ...it, nominal: formatKetik(val) }
+      return { ...it, [key]: val }
+    }))
+  }
+  async function simpanEditMemo() {
+    if (!editJudul.trim()) return alert('Judul memo belum diisi')
+    const bersih = editItems.map(it => ({ nama: it.nama.trim(), nominal: parseNominal(it.nominal) })).filter(it => it.nama !== '')
+    if (bersih.length === 0) return alert('Isi minimal 1 barang')
+    const keterangan = bersih.map(it => it.nominal > 0 ? `${it.nama} | ${it.nominal.toLocaleString('id-ID')}` : it.nama).join('\n')
+    const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
+    const { error } = await supabase.from('memos').update({ judul: editJudul.trim(), keterangan, jumlah }).eq('id', selectedMemo.id).eq('toko_id', tokoIdNum)
+    if (error) return alert(error.message)
+    setSelectedMemo(null)
+    load()
+  }
+  async function hapusMemo() {
+    if (!confirm(`Yakin hapus memo "${editJudul}"?`)) return
+    const { error } = await supabase.from('memos').delete().eq('id', selectedMemo.id).eq('toko_id', tokoIdNum)
+    if (error) return alert(error.message)
+    setSelectedMemo(null)
+    load()
   }
 
   async function bukaHistori(akun) {
@@ -158,15 +200,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </select>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label>
-            <input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
-          </div>
+          <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label><input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
           <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label>
-            <input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
-          </div>
+          <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label><input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
         </div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
           <button onClick={() => setFilterHistori('semua')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'semua' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'semua' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Semua</button>
@@ -181,19 +217,17 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
-            <thead>
-              <tr style={{ background: '#ffff00' }}>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal</th>
-                {isSemua && <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Akun</th>}
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Masuk</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Keluar</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Saldo</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Keterangan</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Kategori</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal Dibuat</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User</th>
-              </tr>
-            </thead>
+            <thead><tr style={{ background: '#ffff00' }}>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal</th>
+              {isSemua && <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Akun</th>}
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Masuk</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Keluar</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Saldo</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Keterangan</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Kategori</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal Dibuat</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User</th>
+            </tr></thead>
             <tbody>
               {loadingHistori && <tr><td colSpan={9} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Loading...</td></tr>}
               {!loadingHistori && historiDenganSaldo.length === 0 && <tr><td colSpan={9} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
@@ -247,32 +281,46 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
       </div>
 
-      {/* DETAIL MEMO YANG DI-KLIK - MUNCUL DI SINI, PER-BARANG ADA NOMINAL */}
+      {/* FORM EDIT MEMO - MUNCUL PAS KLIK SALAH SATU DI DAFTAR MEMO */}
       {selectedMemo && (
         <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <b style={{ fontSize: 15, color: '#2563eb' }}>{selectedMemo.judul || selectedMemo.title || selectedMemo.nama || '-'}</b>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <b style={{ fontSize: 15, color: '#2563eb' }}>Edit Memo</b>
             <button onClick={() => setSelectedMemo(null)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕ Tutup</button>
           </div>
-          {isiMemoList(selectedMemo).length > 0 ? isiMemoList(selectedMemo).map((line, idx) => (
-            <div key={idx} style={{ fontSize: 14, fontWeight: 'bold', marginTop: 4 }}>• {line}</div>
-          )) : <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>(Tidak ada isi memo)</div>}
-          <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8 }}>
-            <span style={{ fontSize: 12, color: '#888' }}>{selectedMemo.created_at ? new Date(selectedMemo.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</span>
-            <span style={{ fontSize: 13, fontWeight: 'bold' }}>Total: Rp {fmt(nilai(selectedMemo))}</span>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
+          <input value={editJudul} onChange={e => setEditJudul(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Isi Memo - per barang ada nominal-nya</label>
+          <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
+            <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 32 }}></div>
           </div>
-          <button onClick={() => onMenu && onMenu('memo')} style={{ width: '100%', marginTop: 10, padding: 10, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Edit di Menu Memo ›</button>
+          {editItems.map((it, idx) => (
+            <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+              <input value={it.nama} onChange={e => ubahEditItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1}`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
+              <input value={it.nominal} onChange={e => ubahEditItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+              <button onClick={() => { if (editItems.length <= 1) { setEditItems([{ nama: '', nominal: '' }]); return } setEditItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+            </div>
+          ))}
+          <button onClick={() => setEditItems(prev => [...prev, { nama: '', nominal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
+            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>Rp {fmt(editTotal)}</b>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <button onClick={simpanEditMemo} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            <button onClick={hapusMemo} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button>
+            <button onClick={() => setSelectedMemo(null)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+          </div>
         </div>
       )}
 
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000' }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
-          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Judul Memo</div>
+          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Memo</div>
           <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>Nominal</div>
         </div>
         {memos.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada memo untuk toko ini.</div>}
         {memos.map((m, i) => (
-          <div key={m.id} onClick={() => setSelectedMemo(selectedMemo?.id === m.id ? null : m)} style={{ display: 'flex', background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
+          <div key={m.id} onClick={() => bukaEditMemo(m)} style={{ display: 'flex', background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
             <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold' }}>{m.judul || m.title || m.nama || '-'} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
             <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold' }}>{nilai(m) > 0 ? fmt(nilai(m)) : '-'}</div>
           </div>
