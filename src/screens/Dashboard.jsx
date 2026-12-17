@@ -13,6 +13,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
 
+  // NILAI TRANSAKSI: KOLOM ASLI DI DB ADALAH jumlah
+  function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
+
   useEffect(() => {
     if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setLoading(false); return }
     setSelectedAkun(null)
@@ -32,21 +35,21 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
     const { data: trx } = await supabase.from('transaksis').select('*').eq('toko_id', tokoIdNum)
     const listTrx = trx || []
+
     const saldoMap = {}
     akunList.forEach(a => { saldoMap[a.id] = 0 })
     listTrx.forEach(t => {
       const akunId = t.akun_id ?? t.akun ?? t.id_akun
       if (akunId == null || !(akunId in saldoMap)) return
-      const nominal = Number(t.nominal ?? t.jumlah ?? t.amount ?? 0) || 0
+      const jumlah = nilai(t)
       const jenis = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
-      if (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') saldoMap[akunId] += nominal
-      else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= nominal
+      if (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') saldoMap[akunId] += jumlah
+      else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= jumlah
     })
     setSaldoPerAkun(saldoMap)
     setLoading(false)
   }
 
-  // KLIK AKUN -> BUKA HISTORI TRANSAKSI AKUN ITU
   async function bukaHistori(akun) {
     setSelectedAkun(akun)
     setLoadingHistori(true)
@@ -70,23 +73,23 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   const totalSaldo = akuns.reduce((sum, a) => sum + (Number(saldoPerAkun[a.id]) || 0), 0)
 
-  // HITUNG SALDO BERJALAN PER BARIS HISTORI
+  // SALDO BERJALAN PER BARIS HISTORI
   let saldoJalan = 0
   const historiDenganSaldo = histori.map(t => {
-    const nominal = Number(t.nominal ?? t.jumlah ?? t.amount ?? 0) || 0
+    const jumlah = nilai(t)
     const jenis = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
-    const masuk = (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') ? nominal : 0
-    const keluar = (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') ? nominal : 0
+    const masuk = (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') ? jumlah : 0
+    const keluar = (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') ? jumlah : 0
     saldoJalan += masuk - keluar
     return { ...t, masuk, keluar, saldoJalan }
   })
 
-  // KALAU LAGI BUKA HISTORI, TAMPILIN HALAMAN HISTORI
+  // HALAMAN HISTORI PER AKUN
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
-        <button onClick={() => setSelectedAkun(null)} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#e5e7eb', fontWeight: 'bold', cursor: 'pointer', marginBottom: 12 }}>← Kembali</button>
-        <b style={{ display: 'block', color: '#2563eb', fontSize: 16, marginBottom: 4 }}>📒 Histori - {selectedAkun.nama}</b>
+        <button onClick={() => setSelectedAkun(null)} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#e5e7eb', fontWeight: 'bold', cursor: 'pointer', marginBottom: 12 }}>Kembali</button>
+        <b style={{ display: 'block', color: '#2563eb', fontSize: 16, marginBottom: 4 }}>Histori - {selectedAkun.nama}</b>
         <div style={{ fontSize: 13, color: '#888', marginBottom: 12 }}>Saldo Akhir: <b style={{ color: '#000' }}>Rp {fmt(saldoPerAkun[selectedAkun.id])}</b> &nbsp;|&nbsp; Toko: {toko ? (toko.nama || toko.nama_toko || toko.name) : '-'}</div>
 
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
@@ -113,8 +116,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                   <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.masuk ? fmt(t.masuk) : '-'}</td>
                   <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.keluar ? fmt(t.keluar) : '-'}</td>
                   <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold' }}>{fmt(t.saldoJalan)}</td>
-                  <td style={{ padding: '6px 8px', border: '1px solid #ddd' }}>{t.keterangan ?? t.note ?? t.deskripsi ?? '-'}</td>
-                  {/* TANGGAL DIBUAT = TANGGAL TERAKHIR DI-UPDATE, JADI KALAU DI-EDIT IKUT JADI TERBARU */}
+                  <td style={{ padding: '6px 8px', border: '1px solid #ddd' }}>{String(t.keterangan || '-').replace('[Pindah Dana] ', '')}</td>
                   <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{fmtTglJam(t.updated_at || t.created_at)}</td>
                   <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{t.updated_by || t.updated_user || t.created_by || '-'}</td>
                 </tr>
@@ -129,7 +131,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* TABEL DAFTAR AKUN - KLIK BARIS UNTUK LIHAT HISTORI */}
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
           <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
@@ -150,12 +151,12 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <button onClick={() => onMenu && onMenu('transaksi')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🧾 Transaksi</button>
-        <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>📝 Memo</button>
-        <button onClick={() => onMenu && onMenu('akun')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>💳 Akun</button>
-        <button onClick={() => onMenu && onMenu('kategori')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>📂 Kategori</button>
-        <button onClick={() => onMenu && onMenu('toko')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏪 Kelola Toko</button>
-        <button onClick={() => onMenu && onMenu('user')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>👥 Kelola User</button>
+        <button onClick={() => onMenu && onMenu('transaksi')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Transaksi</button>
+        <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
+        <button onClick={() => onMenu && onMenu('akun')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Akun</button>
+        <button onClick={() => onMenu && onMenu('kategori')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Kategori</button>
+        <button onClick={() => onMenu && onMenu('toko')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Kelola Toko</button>
+        <button onClick={() => onMenu && onMenu('user')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Kelola User</button>
       </div>
     </div>
   )
