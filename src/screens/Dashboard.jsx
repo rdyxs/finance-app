@@ -6,11 +6,11 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [akuns, setAkuns] = useState([])
   const [saldoPerAkun, setSaldoPerAkun] = useState({})
   const [loading, setLoading] = useState(true)
-  const [selectedAkun, setSelectedAkun] = useState(null) // null = Daftar Akun, 'semua' = Semua Akun, atau objek akun
+  const [selectedAkun, setSelectedAkun] = useState(null)
   const [histori, setHistori] = useState([])
   const [kategoris, setKategoris] = useState({})
   const [loadingHistori, setLoadingHistori] = useState(false)
-  const [filterHistori, setFilterHistori] = useState('semua') // semua | masuk | keluar | pindah
+  const [filterHistori, setFilterHistori] = useState('semua')
 
   const hariIni = new Date().toISOString().slice(0, 10)
   const sebulanLalu = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10) })()
@@ -74,7 +74,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setHistori(data || [])
     setLoadingHistori(false)
   }
-  // GANTI AKUN DARI DROPDOWN HISTORI
   async function gantiHistoriAkun(val) {
     if (val === 'semua') { bukaHistoriSemua(); return }
     const akun = akuns.find(a => String(a.id) === String(val))
@@ -87,15 +86,11 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   function namaAkun(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? a.nama : '-' }
 
   const totalSaldo = akuns.reduce((sum, a) => sum + (Number(saldoPerAkun[a.id]) || 0), 0)
-
-  // ===== HITUNGAN HISTORI =====
   const isSemua = selectedAkun === 'semua'
-  // Saldo awal sebelum Tanggal Mulai (biar Saldo berjalan tetap bener)
   const saldoAwalHistori = histori.filter(t => String(t.tanggal || '').slice(0, 10) < tglMulai).reduce((s, t) => {
     const j = nilai(t)
     return s + (String(t.jenis).toLowerCase() === 'masuk' ? j : -j)
   }, 0)
-  // Filter tanggal + menu MASUK / KELUAR / PINDAH DANA
   const historiFilter = histori.filter(t => {
     const tgl = String(t.tanggal || '').slice(0, 10)
     if (tglMulai && tgl < tglMulai) return false
@@ -107,12 +102,8 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   })
   const jumlahMasukHistori = historiFilter.filter(t => String(t.jenis).toLowerCase() === 'masuk').reduce((s, t) => s + nilai(t), 0)
   const jumlahKeluarHistori = historiFilter.filter(t => String(t.jenis).toLowerCase() === 'keluar').reduce((s, t) => s + nilai(t), 0)
-  // Saldo Akhir = total saldo akun yang dipilih (atau total semua kalau Semua Akun)
   const saldoAkhirHistori = isSemua ? totalSaldo : (selectedAkun ? (Number(saldoPerAkun[selectedAkun.id]) || 0) : 0)
-
-  // Saldo berjalan per baris (mulai dari saldo awal sebelum filter tanggal)
   let saldoJalan = saldoAwalHistori
-  // Kalau filter menu MASUK / KELUAR / PINDAH, saldo berjalan tetap dari saldo awal + akumulasi yang tampil
   const historiDenganSaldo = historiFilter.map(t => {
     const jumlah = nilai(t)
     const jenis = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
@@ -122,29 +113,19 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     return { ...t, masuk, keluar, saldoJalan }
   })
 
-  // ===== HALAMAN HISTORI =====
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
-        {/* DROPDOWN HISTORI AKUN + SEMUA AKUN - GANTI "Histori - BCA", TANPA TOMBOL KEMBALI */}
+        {/* HISTORI AKUN - TANPA NAMA TOKO DI SAMPINGNYA, TANPA TOMBOL KEMBALI */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
           <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
           <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
             <option value="semua">Semua Akun</option>
             {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
           </select>
-          <span style={{ fontSize: 13, color: '#888' }}>Toko: {toko ? (toko.nama || toko.nama_toko || toko.name) : '-'}</span>
         </div>
 
-        {/* TOMBOL MENU MASUK / KELUAR / PINDAH DANA */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-          <button onClick={() => setFilterHistori('semua')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'semua' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'semua' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Semua</button>
-          <button onClick={() => setFilterHistori('masuk')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'masuk' ? '#16a34a' : '#e5e7eb', color: filterHistori === 'masuk' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Masuk</button>
-          <button onClick={() => setFilterHistori('keluar')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'keluar' ? '#dc2626' : '#e5e7eb', color: filterHistori === 'keluar' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Keluar</button>
-          <button onClick={() => setFilterHistori('pindah')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'pindah' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Pindah Dana</button>
-        </div>
-
-        {/* FILTER TANGGAL MULAI S/D AKHIR */}
+        {/* FILTER TANGGAL MULAI S/D AKHIR - DI ATAS MENU */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label>
@@ -155,6 +136,14 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label>
             <input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
           </div>
+        </div>
+
+        {/* MENU SEMUA / MASUK / KELUAR / PINDAH DANA - PINDAH KE BAWAH FILTER TANGGAL */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+          <button onClick={() => setFilterHistori('semua')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'semua' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'semua' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Semua</button>
+          <button onClick={() => setFilterHistori('masuk')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'masuk' ? '#16a34a' : '#e5e7eb', color: filterHistori === 'masuk' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Masuk</button>
+          <button onClick={() => setFilterHistori('keluar')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'keluar' ? '#dc2626' : '#e5e7eb', color: filterHistori === 'keluar' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Keluar</button>
+          <button onClick={() => setFilterHistori('pindah')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'pindah' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Pindah Dana</button>
         </div>
 
         {/* JUMLAH MASUK | JUMLAH KELUAR | SALDO AKHIR */}
