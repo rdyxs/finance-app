@@ -10,10 +10,17 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
   const [showForm, setShowForm] = useState(false)
   const [mode, setMode] = useState('biasa')
   const [filterMenu, setFilterMenu] = useState('masuk')
+  const [hapusSemuaChecked, setHapusSemuaChecked] = useState(false)
+
+  // FILTER TANGGAL HISTORI - DEFAULT 1 BULAN TERAKHIR
+  const hariIni = new Date().toISOString().slice(0, 10)
+  const sebulanLalu = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10) })()
+  const [tglMulai, setTglMulai] = useState(sebulanLalu)
+  const [tglAkhir, setTglAkhir] = useState(hariIni)
 
   const [akunId, setAkunId] = useState('')
   const [akunTujuanId, setAkunTujuanId] = useState('')
-  const [tanggal, setTanggal] = useState(new Date().toISOString().slice(0, 10))
+  const [tanggal, setTanggal] = useState(hariIni)
   const [kategoriId, setKategoriId] = useState('')
   const [jenis, setJenis] = useState('masuk')
   const [nominalStr, setNominalStr] = useState('')
@@ -59,9 +66,23 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
   function namaAkun(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? a.nama : '-' }
   function namaKategori(id) { const k = kategoris.find(x => String(x.id) === String(id)); return k ? k.nama : '-' }
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
-  // CARI PASANGAN PINDAH DANA: KETERANGAN + TANGGAL + JUMLAH SAMA, AKUN BEDA
   function cariPasangan(x) {
     return list.find(t => t.id !== x.id && String(t.keterangan) === String(x.keterangan) && String(t.tanggal).slice(0, 10) === String(x.tanggal).slice(0, 10) && nilai(t) === nilai(x) && String(t.akun_id) !== String(x.akun_id))
+  }
+
+  // HAPUS SEMUA - HARUS OK 10x BARU KEHAPUS
+  async function prosesHapusSemua() {
+    if (list.length === 0) { alert('Tidak ada transaksi untuk dihapus.'); setHapusSemuaChecked(false); return }
+    for (let i = 1; i <= 10; i++) {
+      const ok = confirm(`PERINGATAN ${i}/10 - HAPUS SEMUA TRANSAKSI\n\nKamu akan menghapus TOTAL ${list.length} transaksi (MASUK + KELUAR + PINDAH DANA) untuk toko ${toko ? (toko.nama || toko.nama_toko || toko.name) : ''}.\n\nData yang sudah dihapus TIDAK BISA dikembalikan!\n\nKlik OK untuk lanjut ke peringatan ${i + 1}/10, atau Batal untuk BATALKAN SEMUA.`)
+      if (!ok) { alert('Hapus semua DIBATALKAN. Tidak ada transaksi yang dihapus.'); setHapusSemuaChecked(false); return }
+    }
+    const akunIds = akuns.map(a => a.id)
+    const { error } = await supabase.from('transaksis').delete().in('akun_id', akunIds)
+    if (error) { alert(error.message); setHapusSemuaChecked(false); return }
+    alert(`Berhasil! ${list.length} transaksi sudah dihapus semua.`)
+    setHapusSemuaChecked(false)
+    load()
   }
 
   async function getKategoriPindahId() {
@@ -108,7 +129,7 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
     if (filterBaru) setFilterMenu(filterBaru)
     setAkunId(akuns[0] ? String(akuns[0].id) : '')
     setAkunTujuanId(akuns[1] ? String(akuns[1].id) : '')
-    setTanggal(new Date().toISOString().slice(0, 10))
+    setTanggal(hariIni)
     setKategoriId('')
     setJenis(jenisBaru || 'masuk'); setNominalStr('')
     if ((modeBaru || 'biasa') === 'pindah' && akuns[0] && akuns[1]) setKeterangan(`${akuns[0].nama} → ${akuns[1].nama}`)
@@ -116,14 +137,12 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
     setShowForm(true)
   }
 
-  // KLIK BARIS HISTORI -> BUKA EDIT
   function bukaEdit(x) {
     setEditId(x.id)
     const pindah = isPindah(x)
     setMode(pindah ? 'pindah' : 'biasa')
     if (pindah) {
       const pasangan = cariPasangan(x)
-      // BARIS YANG DIKLIK BISA JADI SISI MASUK / KELUAR, PASTIKAN DARI = SISI KELUAR
       const keluar = String(x.jenis).toLowerCase() === 'keluar' ? x : (pasangan || x)
       const masuk = String(x.jenis).toLowerCase() === 'masuk' ? x : (pasangan || x)
       setAkunId(keluar.akun_id ? String(keluar.akun_id) : '')
@@ -136,7 +155,7 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
       setAkunId(x.akun_id ? String(x.akun_id) : '')
       setJenis(String(x.jenis || 'masuk').toLowerCase())
     }
-    setTanggal(x.tanggal ? String(x.tanggal).slice(0, 10) : new Date().toISOString().slice(0, 10))
+    setTanggal(x.tanggal ? String(x.tanggal).slice(0, 10) : hariIni)
     setKategoriId(x.kategori_id ? String(x.kategori_id) : '')
     setNominalStr(nilai(x) ? new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(nilai(x)) : '')
     setKeterangan(String(x.keterangan || '').replace('[Pindah Dana] ', '').replace('[Pindah Dana]', ''))
@@ -153,7 +172,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
     const now = new Date().toISOString()
     const namaUser = user?.nama || user?.username || '-'
 
-    // PINDAH DANA - BARU
     if (mode === 'pindah' && !editId) {
       if (!akunId || !akunTujuanId) return alert('Pilih akun asal & akun tujuan')
       if (akunId === akunTujuanId) return alert('Akun asal & tujuan tidak boleh sama')
@@ -170,7 +188,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
       return
     }
 
-    // PINDAH DANA - EDIT, UPDATE 2 BARIS SEKALIGUS
     if (mode === 'pindah' && editId) {
       if (!akunId || !akunTujuanId) return alert('Pilih akun asal & akun tujuan')
       if (akunId === akunTujuanId) return alert('Akun asal & tujuan tidak boleh sama')
@@ -198,7 +215,6 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
     tutupForm(); await load()
   }
 
-  // HAPUS DARI DALAM FORM EDIT - PINDAH DANA HAPUS 2 BARIS
   async function hapusDariForm() {
     if (!editId) return
     if (!confirm('Yakin hapus transaksi ini?')) return
@@ -216,7 +232,11 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
   function fmtRp(n) { return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0) }
   function fmtTgl(s) { if (!s) return '-'; return new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
 
+  // FILTER: MENU + TANGGAL MULAI S/D AKHIR
   const listFilter = list.filter(t => {
+    const tgl = String(t.tanggal || '').slice(0, 10)
+    if (tglMulai && tgl < tglMulai) return false
+    if (tglAkhir && tgl > tglAkhir) return false
     if (filterMenu === 'pindah') return isPindah(t)
     if (filterMenu === 'masuk') return String(t.jenis).toLowerCase() === 'masuk' && !isPindah(t)
     if (filterMenu === 'keluar') return String(t.jenis).toLowerCase() === 'keluar' && !isPindah(t)
@@ -226,10 +246,21 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
+      {/* BAR ATAS + CENTANG HAPUS SEMUA DI SEBELAH PINDAH DANA */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', justifyContent: 'flex-start' }}>
         <button onClick={() => resetForm('masuk', 'biasa', 'masuk')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>MASUK</button>
         <button onClick={() => resetForm('keluar', 'biasa', 'keluar')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>KELUAR</button>
         <button onClick={() => resetForm('keluar', 'pindah', 'pindah')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>PINDAH DANA</button>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', borderRadius: 8, background: hapusSemuaChecked ? '#fee2e2' : '#fff', border: '1px solid #dc2626', cursor: 'pointer', fontSize: 13, fontWeight: 'bold', color: '#dc2626' }}>
+          <input type="checkbox" checked={hapusSemuaChecked} onChange={e => {
+            if (e.target.checked) {
+              setHapusSemuaChecked(true)
+              // JALANKAN 10x PERINGATAN
+              setTimeout(() => prosesHapusSemua(), 50)
+            } else setHapusSemuaChecked(false)
+          }} style={{ width: 16, height: 16, accentColor: '#dc2626', cursor: 'pointer' }} />
+          Hapus Semua
+        </label>
       </div>
 
       {showForm && (
@@ -285,9 +316,24 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
 
       <b style={{ fontSize: 14 }}>Daftar Transaksi {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''} - {judulFilter}</b>
       <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>Klik 1 baris untuk edit / hapus.</div>
-      <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+
+      {/* FILTER TANGGAL MULAI S/D AKHIR - DEFAULT 1 BULAN TERAKHIR */}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', margin: '10px 0', flexWrap: 'wrap' }}>
+        <div>
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label>
+          <input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
+        </div>
+        <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
+        <div>
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label>
+          <input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
+        </div>
+        <div style={{ fontSize: 12, color: '#888', paddingBottom: 8 }}>{listFilter.length} transaksi</div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {loading && <div style={{ textAlign: 'center', color: '#888' }}>Loading...</div>}
-        {!loading && listFilter.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada transaksi {judulFilter} untuk toko ini.</div>}
+        {!loading && listFilter.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada transaksi {judulFilter} di rentang tanggal ini.</div>}
         {listFilter.map(x => {
           const isMasuk = String(x.jenis).toLowerCase() === 'masuk'
           const kat = isPindah(x) ? '---' : (namaKategori(x.kategori_id) === '-' ? 'Tanpa Kategori' : namaKategori(x.kategori_id))
@@ -296,7 +342,8 @@ export default function Transaksi({ user, tokoId, toko, onMenu, autoOpen, onAuto
             <div key={x.id} onClick={() => bukaEdit(x)} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: 13, fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fmtTgl(x.tanggal)} • {namaAkun(x.akun_id)} • {kat} • {ket}</div>
-                <div style={{ fontSize: 11, color: '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Terakhir update: {x.updated_by || x.created_by || '-'} • {x.updated_at ? new Date(x.updated_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'}</div>
+                {/* HANYA USER + TANGGAL JAM UPDATE, TANPA KATA "Terakhir update" */}
+                <div style={{ fontSize: 11, color: '#888', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.updated_by || x.created_by || '-'} • {x.updated_at ? new Date(x.updated_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'}</div>
               </div>
               <div style={{ textAlign: 'right', flexShrink: 0 }}>
                 <b style={{ fontSize: 14, color: isMasuk ? '#16a34a' : '#dc2626', whiteSpace: 'nowrap' }}>{isMasuk ? '+' : '-'} Rp {fmt(nilai(x))}</b>
