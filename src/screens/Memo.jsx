@@ -11,8 +11,6 @@ export default function Memo({ user, tokoId, toko }) {
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
 
-  const tokoIdNum = tokoId ? Number(tokoId) : null
-
   function nilai(m) { return Number(m.jumlah ?? m.nominal ?? m.amount ?? 0) || 0 }
   function parseNominal(str) {
     if (!str) return 0
@@ -37,13 +35,13 @@ export default function Memo({ user, tokoId, toko }) {
   }
 
   async function load() {
-    if (!tokoIdNum) { setList([]); setLoading(false); return }
     setLoading(true)
-    const { data, error } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+    // TANPA toko_id, KARENA DI memos NGGAK ADA KOLOM ITU
+    const { data, error } = await supabase.from('memos').select('*').order('created_at', { ascending: false })
     if (error) { console.log(error); setList([]) } else { setList(data || []) }
     setLoading(false)
   }
-  useEffect(() => { load() }, [tokoId])
+  useEffect(() => { load() }, [])
 
   function bukaTambah() { setEditId(null); setJudul(''); setIsi(''); setNominalStr(''); setShowForm(true) }
   function bukaEdit(x) {
@@ -57,16 +55,14 @@ export default function Memo({ user, tokoId, toko }) {
 
   async function simpan() {
     if (!judul.trim()) return alert('Judul memo belum diisi')
-    if (!tokoIdNum) return alert('Pilih toko dulu')
     const jumlah = parseNominal(nominalStr)
-    // CUMA KIRIM YANG PASTI ADA DI memos: judul, keterangan, jumlah, toko_id
-    // TIDAK ADA created_by / updated_by / updated_at BIAR NGGAK ERROR LAGI
+    // CUMA judul, keterangan, jumlah - TANPA toko_id / created_by / updated_by
     const payload = { judul: judul.trim(), keterangan: isi.trim(), jumlah }
     if (editId) {
-      const { error } = await supabase.from('memos').update(payload).eq('id', editId).eq('toko_id', tokoIdNum)
+      const { error } = await supabase.from('memos').update(payload).eq('id', editId)
       if (error) return alert(error.message)
     } else {
-      const { error } = await supabase.from('memos').insert([{ ...payload, toko_id: tokoIdNum }])
+      const { error } = await supabase.from('memos').insert([payload])
       if (error) return alert(error.message)
     }
     tutupForm(); load()
@@ -74,7 +70,7 @@ export default function Memo({ user, tokoId, toko }) {
 
   async function hapus(x) {
     if (!confirm(`Yakin hapus memo "${x.judul || x.title || x.nama}"?`)) return
-    const { error } = await supabase.from('memos').delete().eq('id', x.id).eq('toko_id', tokoIdNum)
+    const { error } = await supabase.from('memos').delete().eq('id', x.id)
     if (error) return alert(error.message)
     load()
   }
