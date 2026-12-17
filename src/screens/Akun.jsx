@@ -77,7 +77,6 @@ export default function Akun({ user, tokoId, toko }) {
           <b style={{ fontSize: 14 }}>{editId ? 'Edit Akun' : 'Tambah Akun'}</b>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Nama Akun</label>
           <input autoFocus value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama akun, misal: NEO" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
-          {/* INPUT KETERANGAN - HANYA DI MENU AKUN */}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Keterangan</label>
           <input value={keterangan} onChange={e => setKeterangan(e.target.value)} placeholder="Keterangan akun, misal: Rekening Neo Commerce" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0 12px', boxSizing: 'border-box', fontSize: 14 }} onKeyDown={e => { if (e.key === 'Enter') simpan() }} />
           <div style={{ display: 'flex', gap: 8 }}>
@@ -94,10 +93,11 @@ export default function Akun({ user, tokoId, toko }) {
         {list.map(x => (
           <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ minWidth: 0 }}>
-              <b style={{ fontSize: 14 }}>{x.nama}</b>
-              {/* KETERANGAN TAMPIL HANYA DI MENU AKUN */}
-              {x.keterangan && <div style={{ fontSize: 12, color: '#555' }}>{x.keterangan}</div>}
-              <div style={{ fontSize: 11, color: '#888' }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
+              {/* NAMA AKUN - BIRU, TEBAL */}
+              <b style={{ fontSize: 14, color: '#2563eb' }}>{x.nama}</b>
+              {/* KETERANGAN - SAMA UKURAN KAYAK NAMA, TEBAL, HITAM */}
+              {x.keterangan && <div style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>{x.keterangan}</div>}
+              {/* TANGGAL BUAT DIHAPUS */}
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 8 }}>
               <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
