@@ -23,7 +23,10 @@ export default function Home() {
   if (!user) return <Login onLogin={(u) => setUser(u)} />
   const can = (m) => {
     if (m === 'dashboard') return true
-    return (user.allowed_menus || []).includes(m)
+    const a = user.allowed_menus
+    if (!a) return false
+    if (Array.isArray(a)) return a.includes(m)
+    return !!(a[m] && a[m].includes('read'))
   }
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
@@ -35,10 +38,10 @@ export default function Home() {
         </div>
       </div>
       {menu === 'dashboard' && <Dashboard user={user} onMenu={setMenu} />}
-      {menu === 'transaksi' && can('transaksi') && <Transaksi />}
-      {menu === 'memo' && can('memo') && <Memo />}
-      {menu === 'akun' && can('akun') && <Akun onMenu={setMenu} />}
-      {menu === 'kategori' && can('kategori') && <Kategori onMenu={setMenu} />}
+      {menu === 'transaksi' && can('transaksi') && <Transaksi user={user} />}
+      {menu === 'memo' && can('memo') && <Memo user={user} />}
+      {menu === 'akun' && can('akun') && <Akun onMenu={setMenu} user={user} />}
+      {menu === 'kategori' && can('kategori') && <Kategori onMenu={setMenu} user={user} />}
       {menu === 'toko' && can('toko') && <KelolaToko currentUser={user} onMenu={setMenu} />}
       {menu === 'user' && can('user') && <KelolaUser currentUser={user} onMenu={setMenu} />}
       {!can(menu) && <div style={{ padding: 20, textAlign: 'center' }}>⛔ Kamu nggak punya akses ke menu ini</div>}
