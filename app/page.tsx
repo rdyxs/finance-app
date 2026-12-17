@@ -22,19 +22,19 @@ export default function Home() {
   if (loading) return <div style={{ padding: 20, textAlign: 'center' }}>Loading...</div>
   if (!user) return <Login onLogin={(u) => setUser(u)} />
   const can = (m) => {
-    if (user.role === 'owner' || user.role === 'admin') return true
+    if (m === 'dashboard') return true
     return (user.allowed_menus || []).includes(m)
   }
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
       <div style={{ background: '#fff', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 10, flexWrap: 'wrap', gap: 8 }}>
-        <b style={{ cursor: 'pointer' }} onClick={() => setMenu('dashboard')}>💰 Finance App - {user.nama} ({user.role})</b>
+        <b style={{ cursor: 'pointer' }} onClick={() => setMenu('dashboard')}>💰 Finance App - {user.nama}</b>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {menu !== 'dashboard' && <button onClick={() => setMenu('dashboard')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold' }}>← Dashboard</button>}
           <button onClick={handleLogout} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#fee' }}>Logout</button>
         </div>
       </div>
-      {menu === 'dashboard' && can('dashboard') && <Dashboard user={user} onMenu={setMenu} />}
+      {menu === 'dashboard' && <Dashboard user={user} onMenu={setMenu} />}
       {menu === 'transaksi' && can('transaksi') && <Transaksi />}
       {menu === 'memo' && can('memo') && <Memo />}
       {menu === 'akun' && can('akun') && <Akun onMenu={setMenu} />}
