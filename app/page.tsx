@@ -1,5 +1,5 @@
 "use client"
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../src/supabase'
 import Login from '../src/screens/Login'
 import Dashboard from '../src/screens/Dashboard'
@@ -28,6 +28,10 @@ export default function Home() {
   const [tokoAktif, setTokoAktif] = useState('')
   const [showMenu, setShowMenu] = useState(false)
   const [showLogout, setShowLogout] = useState(false)
+  const menuRef = useRef(menu)
+  menuRef.current = menu
+  const userRef = useRef(user)
+  userRef.current = user
 
   useEffect(() => {
     const s = localStorage.getItem('finance_user')
@@ -37,7 +41,31 @@ export default function Home() {
     setLoading(false)
   }, [])
 
-  // PERINGATAN KALAU PENCET BACK / REFRESH / TUTUP TAB PAS LAGI LOGIN
+  // TAHAN TOMBOL BACK HP - JANGAN LANGSUNG KELUAR
+  useEffect(() => {
+    if (!user) return
+    // dorong 1 history palsu, biar Back pertama ketahan kita
+    window.history.pushState({ app: true }, '')
+    function handleBack(e) {
+      e.preventDefault()
+      // kalau lagi buka popup logout, tutup popup aja
+      if (showLogout) { setShowLogout(false); window.history.pushState({ app: true }, ''); return }
+      // kalau lagi di menu lain, balik ke Dashboard dulu
+      if (menuRef.current !== 'dashboard') {
+        setMenu('dashboard')
+        setShowMenu(false)
+        window.history.pushState({ app: true }, '')
+        return
+      }
+      // kalau udah di Dashboard, tanya dulu mau keluar apa nggak
+      setShowLogout(true)
+      window.history.pushState({ app: true }, '')
+    }
+    window.addEventListener('popstate', handleBack)
+    return () => window.removeEventListener('popstate', handleBack)
+  }, [user, showLogout])
+
+  // PERINGATAN KALAU REFRESH / TUTUP TAB
   useEffect(() => {
     function handleBeforeUnload(e) {
       if (!user) return
@@ -99,7 +127,6 @@ export default function Home() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
-      {/* HEADER - FIXED, NGGAK IKUT SCROLL, ICON AJA */}
       <div style={{ background: '#fff', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, gap: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', flexWrap: 'nowrap' }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 1, minWidth: 0, position: 'relative' }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
@@ -138,7 +165,6 @@ export default function Home() {
       {menu === 'user' && can('user') && <KelolaUser currentUser={user} onMenu={setMenu} />}
       {!can(menu) && <div style={{ padding: 20, textAlign: 'center' }}>⛔ Kamu nggak punya akses ke menu ini</div>}
 
-      {/* POPUP KONFIRMASI LOGOUT */}
       {showLogout && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }}>
           <div style={{ background: '#fff', padding: 20, borderRadius: 14, maxWidth: 320, width: '100%', textAlign: 'center' }}>
