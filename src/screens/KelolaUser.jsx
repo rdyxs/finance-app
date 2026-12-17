@@ -14,14 +14,15 @@ const ALL_MENUS = [
 export default function KelolaUser(props) {
   const [users, setUsers] = useState([])
   const [nama, setNama] = useState('')
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [allowed, setAllowed] = useState([])
   const [editId, setEditId] = useState(null)
   const [showForm, setShowForm] = useState(false)
 
   async function load() {
-    const { data } = await supabase.from('users').select('*').order('created_at', { ascending: false })
+    const { data, error } = await supabase.from('app_users').select('*').order('created_at', { ascending: false })
+    if (error) { alert('Gagal load user: ' + error.message); return }
     if (data) setUsers(data)
   }
   useEffect(() => { load() }, [])
@@ -32,7 +33,7 @@ export default function KelolaUser(props) {
   }
 
   function resetForm() {
-    setNama(''); setUsername(''); setPassword(''); setAllowed([]); setEditId(null); setShowForm(false)
+    setNama(''); setEmail(''); setPassword(''); setAllowed([]); setEditId(null); setShowForm(false)
   }
 
   function bukaTambah() {
@@ -43,16 +44,16 @@ export default function KelolaUser(props) {
 
   async function simpan(e) {
     e.preventDefault()
-    if (!nama.trim() || !username.trim()) { alert('Nama & Username wajib'); return }
+    if (!nama.trim() || !email.trim()) { alert('Nama & Email wajib'); return }
     if (!editId && !password.trim()) { alert('Password wajib untuk user baru'); return }
-    const payload = { nama: nama.trim(), username: username.trim(), allowed_menus: allowed }
+    const payload = { nama: nama.trim(), email: email.trim(), allowed_menus: allowed }
     if (password.trim()) payload.password = password.trim()
     if (editId) {
-      const { error } = await supabase.from('users').update(payload).eq('id', editId)
+      const { error } = await supabase.from('app_users').update(payload).eq('id', editId)
       if (error) { alert(error.message); return }
       alert('User berhasil di-edit')
     } else {
-      const { error } = await supabase.from('users').insert([payload])
+      const { error } = await supabase.from('app_users').insert([{ ...payload, role: 'user', toko_id: 3 }])
       if (error) { alert(error.message); return }
       alert('User berhasil ditambah')
     }
@@ -60,13 +61,13 @@ export default function KelolaUser(props) {
   }
 
   function mulaiEdit(u) {
-    setEditId(u.id); setNama(u.nama); setUsername(u.username); setPassword(''); setAllowed(u.allowed_menus || []); setShowForm(true)
+    setEditId(u.id); setNama(u.nama || ''); setEmail(u.email || ''); setPassword(''); setAllowed(u.allowed_menus || []); setShowForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   async function hapus(id) {
     if (!confirm('Hapus user ini?')) return
-    await supabase.from('users').delete().eq('id', id)
+    await supabase.from('app_users').delete().eq('id', id)
     load()
   }
 
@@ -81,7 +82,7 @@ export default function KelolaUser(props) {
       <form onSubmit={simpan} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
         <b>{editId ? 'Edit User' : 'Tambah User'}</b>
         <input placeholder="Nama" value={nama} onChange={e => setNama(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-        <input placeholder="Username" value={username} onChange={e => setUsername(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
+        <input placeholder="Email / Username" value={email} onChange={e => setEmail(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
         <input placeholder={editId ? 'Password baru (kosongkan jika tidak ganti)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
         <b>Akses Menu:</b>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -103,7 +104,7 @@ export default function KelolaUser(props) {
         {users.map(u => (
           <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <div>
-              <b>{u.nama}</b> <span style={{ fontSize: 12, color: '#888' }}>@{u.username}</span><br />
+              <b>{u.nama}</b> <span style={{ fontSize: 12, color: '#888' }}>{u.email}</span><br />
               <span style={{ fontSize: 12, color: '#1d4ed8' }}>Akses: {(u.allowed_menus || []).join(', ') || '-'}</span>
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
