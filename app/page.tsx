@@ -45,7 +45,6 @@ export default function Home() {
         r = r2
       }
       let list = r.data || []
-      // filter sesuai akses toko user
       if (user.allowed_tokos && user.allowed_tokos.length > 0) {
         list = list.filter(x => user.allowed_tokos.map(v => String(v)).includes(String(x.id)))
       }
@@ -83,27 +82,29 @@ export default function Home() {
     <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
       {/* HEADER - STICKY, NGGAK IKUT SCROLL */}
       <div style={{ background: '#fff', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 50, flexWrap: 'wrap', gap: 8, boxShadow: '0 1px 6px rgba(0,0,0,0.08)' }}>
-        {/* KIRI: DROPDOWN TOKO */}
-        <select value={tokoAktif} onChange={e => gantiToko(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: '800', fontSize: 15, maxWidth: 200, cursor: 'pointer' }}>
-          {tokos.length === 0 && <option value="">Pilih Toko</option>}
-          {tokos.map(t => (
-            <option key={t.id} value={t.id}>🏪 {t.nama || t.nama_toko || t.name}</option>
-          ))}
-        </select>
-
-        {/* KANAN: DROPDOWN MENU + LOGOUT */}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', position: 'relative' }}>
-          {menu !== 'dashboard' && <button onClick={() => setMenu('dashboard')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold' }}>← Dashboard</button>}
+        {/* KIRI: MENU + TOKO NEMPEL */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
           <div style={{ position: 'relative' }}>
             <button onClick={() => setShowMenu(!showMenu)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#2563eb', color: '#fff', fontWeight: 'bold' }}>☰ Menu ▾</button>
             {showMenu && (
-              <div style={{ position: 'absolute', right: 0, top: '110%', background: '#fff', border: '1px solid #eee', borderRadius: 10, boxShadow: '0 6px 20px rgba(0,0,0,0.15)', minWidth: 180, overflow: 'hidden', zIndex: 60 }}>
+              <div style={{ position: 'absolute', left: 0, top: '110%', background: '#fff', border: '1px solid #eee', borderRadius: 10, boxShadow: '0 6px 20px rgba(0,0,0,0.15)', minWidth: 180, overflow: 'hidden', zIndex: 60 }}>
                 {menuAkses.map(m => (
                   <button key={m.id} onClick={() => { setMenu(m.id); setShowMenu(false) }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 'none', background: menu === m.id ? '#eef2ff' : '#fff', fontWeight: menu === m.id ? 'bold' : 'normal', cursor: 'pointer' }}>{m.label}</button>
                 ))}
               </div>
             )}
           </div>
+          <select value={tokoAktif} onChange={e => gantiToko(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: '800', fontSize: 15, maxWidth: 200, cursor: 'pointer' }}>
+            {tokos.length === 0 && <option value="">Pilih Toko</option>}
+            {tokos.map(t => (
+              <option key={t.id} value={t.id}>🏪 {t.nama || t.nama_toko || t.name}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* KANAN: DASHBOARD + LOGOUT */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {menu !== 'dashboard' && <button onClick={() => setMenu('dashboard')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold' }}>← Dashboard</button>}
           <button onClick={handleLogout} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#fee' }}>Logout</button>
         </div>
       </div>
