@@ -28,6 +28,7 @@ export default function Home() {
   const [tokoAktif, setTokoAktif] = useState('')
   const [showMenu, setShowMenu] = useState(false)
   const [showLogout, setShowLogout] = useState(false)
+  const [dashKey, setDashKey] = useState(0)
   const menuRef = useRef(menu)
   menuRef.current = menu
 
@@ -39,7 +40,6 @@ export default function Home() {
     setLoading(false)
   }, [])
 
-  // TAHAN TOMBOL BACK HP - JANGAN LANGSUNG KELUAR
   useEffect(() => {
     if (!user) return
     window.history.pushState({ app: true }, '')
@@ -59,7 +59,6 @@ export default function Home() {
     return () => window.removeEventListener('popstate', handleBack)
   }, [user, showLogout])
 
-  // PERINGATAN KALAU REFRESH / TUTUP TAB
   useEffect(() => {
     function handleBeforeUnload(e) {
       if (!user) return
@@ -97,12 +96,8 @@ export default function Home() {
     setShowLogout(false)
     setUser(null); setMenu('dashboard'); localStorage.removeItem('finance_user')
   }
-
-  // GANTI TOKO - TETEP DI MENU YANG LAGI DIBUKA, JANGAN BALIK KE DASHBOARD
-  function gantiToko(id) {
-    setTokoAktif(id)
-    localStorage.setItem('finance_toko', id)
-  }
+  function gantiToko(id) { setTokoAktif(id); localStorage.setItem('finance_toko', id) }
+  function keDashboard() { setMenu('dashboard'); setShowMenu(false); setDashKey(k => k + 1) }
 
   if (loading) return <div style={{ padding: 20, textAlign: 'center' }}>Loading...</div>
   if (!user) return <Login onLogin={(u) => setUser(u)} />
@@ -119,9 +114,7 @@ export default function Home() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
-      {/* HEADER - FIXED */}
       <div style={{ background: '#fff', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, gap: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', flexWrap: 'nowrap' }}>
-        {/* KIRI: MENU + DASHBOARD */}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, position: 'relative' }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <button title="Menu" onClick={() => setShowMenu(!showMenu)} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', fontSize: 18, lineHeight: 1 }}>☰</button>
@@ -133,10 +126,9 @@ export default function Home() {
               </div>
             )}
           </div>
-          {menu !== 'dashboard' && <button title="Dashboard" onClick={() => setMenu('dashboard')} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, lineHeight: 1, flexShrink: 0 }}>🏠</button>}
+          {/* ICON DASHBOARD SELALU MUNCUL, BIAR DARI HISTORI BISA BALIK */}
+          <button title="Dashboard" onClick={keDashboard} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, lineHeight: 1, flexShrink: 0 }}>🏠</button>
         </div>
-
-        {/* KANAN: DROPDOWN TOKO + GEMBOK + NAMA USER PALING KANAN */}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end', minWidth: 0 }}>
           <select value={tokoAktif} onChange={e => gantiToko(e.target.value)} style={{ padding: '8px 6px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: '800', fontSize: 13, maxWidth: 110, cursor: 'pointer', textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}>
             {tokos.length === 0 && <option value="">Pilih Toko</option>}
@@ -151,8 +143,8 @@ export default function Home() {
 
       <div style={{ height: 56 }} />
 
-      {menu === 'dashboard' && <Dashboard user={user} onMenu={setMenu} tokoId={tokoAktif} toko={tokoObj} />}
-      {menu === 'transaksi' && can('transaksi') && <Transaksi user={user} tokoId={tokoAktif} toko={tokoObj} />}
+      {menu === 'dashboard' && <Dashboard key={dashKey} user={user} onMenu={setMenu} tokoId={tokoAktif} toko={tokoObj} />}
+      {menu === 'transaksi' && can('transaksi') && <Transaksi user={user} tokoId={tokoAktif} toko={tokoObj} onMenu={keDashboard} />}
       {menu === 'memo' && can('memo') && <Memo user={user} tokoId={tokoAktif} toko={tokoObj} />}
       {menu === 'akun' && can('akun') && <Akun onMenu={setMenu} user={user} tokoId={tokoAktif} toko={tokoObj} />}
       {menu === 'kategori' && can('kategori') && <Kategori onMenu={setMenu} user={user} tokoId={tokoAktif} toko={tokoObj} />}
