@@ -18,7 +18,6 @@ export default function Akun({ user, tokoId, toko }) {
     if (error) { console.log(error); setList([]) } else { setList(data || []) }
     setLoading(false)
   }
-
   useEffect(() => { load() }, [tokoId])
 
   function bukaTambah() { setEditId(null); setNama(''); setShowForm(true) }
@@ -28,7 +27,6 @@ export default function Akun({ user, tokoId, toko }) {
   async function simpan() {
     if (!nama.trim()) return alert('Nama akun belum diisi')
     if (!tokoIdNum) return alert('Pilih toko dulu')
-    // CUMA KIRIM NAMA + TOKO_ID, NGGAK ADA SALDO LAGI
     if (editId) {
       const { error } = await supabase.from('akuns').update({ nama: nama.trim() }).eq('id', editId).eq('toko_id', tokoIdNum)
       if (error) return alert(error.message)
@@ -39,24 +37,52 @@ export default function Akun({ user, tokoId, toko }) {
     tutupForm(); load()
   }
 
-  async function hapus(id) {
-    if (!confirm('Yakin hapus akun ini?')) return
-    const { error } = await supabase.from('akuns').delete().eq('id', id).eq('toko_id', tokoIdNum)
+  // HAPUS AKUN + SEMUA TRANSAKSI DI DALAMNYA - HARUS OK 10x
+  async function hapus(x) {
+    // 1. HITUNG DULU ADA BERAPA TRANSAKSI DI DALAM AKUN INI
+    const { data: trx } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id,jenis').eq('akun_id', x.id)
+    const listTrx = trx || []
+    const jumlahTrx = listTrx.length
+
+    // 2. PERINGATAN 10x
+    for (let i = 1; i <= 10; i++) {
+      const ok = confirm(`PERINGATAN ${i}/10 - HAPUS AKUN ${x.nama}\n\nAkun ${x.nama} punya ${jumlahTrx} transaksi di dalamnya.\n\nSemua transaksi di dalam ${x.nama} akan DIHAPUS TOTAL + akun ${x.nama} ikut terhapus.\nData yang sudah dihapus TIDAK BISA dikembalikan!\n\nKlik OK untuk lanjut ke peringatan ${i + 1}/10, atau Batal untuk BATALKAN SEMUA.`)
+      if (!ok) { alert('Hapus DIBATALKAN. Tidak ada yang dihapus.'); return }
+    }
+
+    // 3. HAPUS TRANSAKSI DI DALAM AKUN INI
+    if (jumlahTrx > 0) {
+      // Cari pasangan PINDAH DANA di akun lain, biar ikut kehapus & nggak jomplang
+      const idsHapus = listTrx.map(t => t.id)
+      const pindahList = listTrx.filter(t => String(t.keterangan || '').startsWith('[Pindah Dana]'))
+      if (pindahList.length > 0) {
+        const { data: semua } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id').in('keterangan', pindahList.map(t => t.keterangan))
+        ;(semua || []).forEach(t => {
+          const cocok = pindahList.find(p => String(p.keterangan) === String(t.keterangan) && String(p.tanggal).slice(0, 10) === String(t.tanggal).slice(0, 10) && Number(p.jumlah) === Number(t.jumlah))
+          if (cocok && !idsHapus.includes(t.id)) idsHapus.push(t.id)
+        })
+      }
+      const { error: eTrx } = await supabase.from('transaksis').delete().in('id', idsHapus)
+      if (eTrx) return alert(eTrx.message)
+    }
+
+    // 4. BARU HAPUS AKUN-NYA
+    const { error } = await supabase.from('akuns').delete().eq('id', x.id).eq('toko_id', tokoIdNum)
     if (error) return alert(error.message)
+    alert(`Berhasil! Akun ${x.nama} + ${jumlahTrx} transaksi di dalamnya sudah dihapus semua.`)
     load()
   }
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <b style={{ color: '#2563eb', fontSize: 16 }}>💳 Akun</b>
-        <button onClick={showForm && !editId ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && !editId ? '✕ Tutup' : '+ Tambah Akun'}</button>
+        <b style={{ color: '#2563eb', fontSize: 16 }}>Akun</b>
+        <button onClick={showForm && !editId ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && !editId ? 'Tutup' : '+ Tambah Akun'}</button>
       </div>
 
       {showForm && (
         <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           <b style={{ fontSize: 14 }}>{editId ? 'Edit Akun' : 'Tambah Akun'}</b>
-          {/* CUMA 1 INPUT NAMA, BARIS SALDO AWAL DIHAPUS */}
           <input autoFocus value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama akun, misal: NEO" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '10px 0', boxSizing: 'border-box', fontSize: 14 }} onKeyDown={e => { if (e.key === 'Enter') simpan() }} />
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
@@ -77,11 +103,12 @@ export default function Akun({ user, tokoId, toko }) {
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
-              <button onClick={() => hapus(x.id)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
+              <button onClick={() => hapus(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
             </div>
           </div>
         ))}
       </div>
+      <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Hapus akun akan menghapus semua transaksi di dalam akun itu (harus OK 10x peringatan).</div>
     </div>
   )
 }
