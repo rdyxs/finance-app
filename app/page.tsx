@@ -105,7 +105,7 @@ export default function Home() {
         {/* KANAN: ICON DASHBOARD + ICON LOGOUT + NAMA USER TEBAL */}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
           {menu !== 'dashboard' && <button title="Dashboard" onClick={() => setMenu('dashboard')} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, lineHeight: 1 }}>🏠</button>}
-          <button title="Logout" onClick={handleLogout} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#fee', fontSize: 18, lineHeight: 1 }}>⏻</button>
+          <button title="Logout" onClick={handleLogout} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#fee', fontSize: 18, lineHeight: 1 }}>🚪</button>
           <b style={{ fontSize: 14, maxWidth: 90, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.nama}</b>
         </div>
       </div>
