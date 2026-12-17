@@ -88,7 +88,7 @@ export default function KelolaUser(props) {
       if (error) { alert(error.message); return }
       alert('User berhasil di-edit')
     } else {
-      const { error } = await supabase.from('app_users').insert([{ ...payload, role: 'user', toko_id: 3 }])
+      const { error } = await supabase.from('app_users').insert([{ ...payload, toko_id: 3 }])
       if (error) { alert(error.message); return }
       alert('User berhasil ditambah')
     }
