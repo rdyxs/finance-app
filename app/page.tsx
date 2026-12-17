@@ -77,16 +77,15 @@ export default function Home() {
   }
   const menuAkses = ALL_MENUS.filter(m => can(m.id))
   const tokoObj = tokos.find(x => String(x.id) === String(tokoAktif))
-  const namaToko = tokoObj ? (tokoObj.nama || tokoObj.nama_toko || tokoObj.name) : 'Pilih Toko'
 
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
-      {/* HEADER - FIXED, NGGAK IKUT SCROLL, NGGAK KEGULUNG */}
-      <div style={{ background: '#fff', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, gap: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', flexWrap: 'nowrap', overflow: 'visible' }}>
-        {/* KIRI: MENU + TOKO */}
+      {/* HEADER - FIXED, NGGAK IKUT SCROLL, ICON AJA */}
+      <div style={{ background: '#fff', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, gap: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', flexWrap: 'nowrap' }}>
+        {/* KIRI: ICON MENU + DROPDOWN TOKO */}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 1, minWidth: 0, position: 'relative' }}>
           <div style={{ position: 'relative', flexShrink: 0 }}>
-            <button onClick={() => setShowMenu(!showMenu)} style={{ padding: '8px 10px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', whiteSpace: 'nowrap', fontSize: 13 }}>☰ Menu ▾</button>
+            <button title="Menu" onClick={() => setShowMenu(!showMenu)} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', fontSize: 18, lineHeight: 1 }}>☰</button>
             {showMenu && (
               <div style={{ position: 'absolute', left: 0, top: '115%', background: '#fff', border: '1px solid #eee', borderRadius: 10, boxShadow: '0 6px 20px rgba(0,0,0,0.15)', minWidth: 180, overflow: 'hidden', zIndex: 110 }}>
                 {menuAkses.map(m => (
@@ -103,16 +102,16 @@ export default function Home() {
           </select>
         </div>
 
-        {/* KANAN: DASHBOARD + LOGOUT - NGGAK BOLEH KEGULUNG */}
+        {/* KANAN: ICON DASHBOARD + ICON LOGOUT + NAMA USER TEBAL */}
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
-          {menu !== 'dashboard' && <button onClick={() => setMenu('dashboard')} style={{ padding: '8px 10px', borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', whiteSpace: 'nowrap', fontSize: 13 }}>← Dashboard</button>}
-          <button onClick={handleLogout} style={{ padding: '8px 10px', borderRadius: 8, border: 'none', background: '#fee', whiteSpace: 'nowrap', fontSize: 13 }}>Logout</button>
+          {menu !== 'dashboard' && <button title="Dashboard" onClick={() => setMenu('dashboard')} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, lineHeight: 1 }}>🏠</button>}
+          <button title="Logout" onClick={handleLogout} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#fee', fontSize: 18, lineHeight: 1 }}>⏻</button>
+          <b style={{ fontSize: 14, maxWidth: 90, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.nama}</b>
         </div>
       </div>
 
       {/* PEMBATAS BIAR KONTEN NGGAK KETUTUP HEADER FIXED */}
       <div style={{ height: 56 }} />
-      <div style={{ fontSize: 12, color: '#888', padding: '8px 16px 0' }}>Toko aktif: <b style={{ color: '#1d4ed8' }}>{namaToko}</b> • User: {user.nama}</div>
 
       {menu === 'dashboard' && <Dashboard user={user} onMenu={setMenu} tokoId={tokoAktif} toko={tokoObj} />}
       {menu === 'transaksi' && can('transaksi') && <Transaksi user={user} tokoId={tokoAktif} toko={tokoObj} />}
