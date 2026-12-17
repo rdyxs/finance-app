@@ -2,94 +2,81 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 
-export default function Kategori(props) {
-  const { onMenu } = props || {}
-  const [kategoris, setKategoris] = useState([])
+export default function Kategori({ user, tokoId, toko }) {
+  const [list, setList] = useState([])
   const [nama, setNama] = useState('')
   const [editId, setEditId] = useState(null)
-  const [showForm, setShowForm] = useState(false)
+  const [loading, setLoading] = useState(true)
+
+  // tokoId di app kita string, di DB bigint -> ubah ke angka
+  const tokoIdNum = tokoId ? Number(tokoId) : null
 
   async function load() {
-    const { data } = await supabase.from('kategoris').select('*').order('created_at', { ascending: false })
-    if (data) setKategoris(data)
-  }
-  useEffect(() => { load() }, [])
-
-  function resetForm() {
-    setNama(''); setEditId(null); setShowForm(false)
-  }
-
-  function bukaTambah() {
-    resetForm()
-    setShowForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  async function simpan(e) {
-    e.preventDefault()
-    if (!nama.trim()) { alert('Nama kategori wajib'); return }
-    if (editId) {
-      const { error } = await supabase.from('kategoris').update({ nama: nama.trim() }).eq('id', editId)
-      if (error) { alert(error.message); return }
-      alert('Kategori berhasil di-edit')
+    if (!tokoIdNum) { setList([]); setLoading(false); return }
+    setLoading(true)
+    const { data, error } = await supabase.from('kategoris').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+    if (error) {
+      console.log(error)
+      setList([])
     } else {
-      const { error } = await supabase.from('kategoris').insert([{ nama: nama.trim(), tipe: 'umum' }])
-      if (error) {
-        const { error: error2 } = await supabase.from('kategoris').insert([{ nama: nama.trim() }])
-        if (error2) { alert(error2.message); return }
-      }
-      alert('Kategori berhasil ditambah')
+      setList(data || [])
     }
-    resetForm(); load()
+    setLoading(false)
   }
 
-  function mulaiEdit(k) {
-    setEditId(k.id); setNama(k.nama); setShowForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+  useEffect(() => { load() }, [tokoId])
+
+  async function simpan() {
+    if (!nama.trim()) return alert('Nama kategori belum diisi')
+    if (!tokoIdNum) return alert('Pilih toko dulu')
+    if (editId) {
+      const { error } = await supabase.from('kategoris').update({ nama: nama.trim() }).eq('id', editId).eq('toko_id', tokoIdNum)
+      if (error) return alert(error.message)
+    } else {
+      const { error } = await supabase.from('kategoris').insert([{ nama: nama.trim(), toko_id: tokoIdNum }])
+      if (error) return alert(error.message)
+    }
+    setNama(''); setEditId(null); load()
   }
 
   async function hapus(id) {
-    if (!confirm('Hapus kategori ini?')) return
-    await supabase.from('kategoris').delete().eq('id', id)
+    if (!confirm('Yakin hapus kategori ini?')) return
+    const { error } = await supabase.from('kategoris').delete().eq('id', id).eq('toko_id', tokoIdNum)
+    if (error) return alert(error.message)
     load()
   }
 
+  function mulaiEdit(x) { setEditId(x.id); setNama(x.nama) }
+
   return (
-    <div style={{ padding: 16, maxWidth: 600, margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-        <h3 style={{ margin: 0, color: '#1d4ed8', fontWeight: '800' }}>📂 Kategori</h3>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => { if (onMenu) onMenu('akun') }} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold' }}>💳 Akun</button>
-          {!showForm && <button onClick={bukaTambah} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold' }}>+ Tambah Kategori</button>}
-        </div>
+    <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <b style={{ color: '#2563eb', fontSize: 16 }}>📂 Kategori</b>
+        <button onClick={() => { setEditId(null); setNama(''); document.getElementById('input-kategori')?.focus() }} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Kategori</button>
       </div>
 
-      {showForm && (
-      <form onSubmit={simpan} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-        <b>{editId ? 'Edit Kategori' : 'Tambah Kategori'}</b>
-        <input placeholder="Nama kategori, misal: Gaji, Belanja" value={nama} onChange={e => setNama(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold' }}>Simpan</button>
-          <button type="button" onClick={resetForm} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold' }}>Batal</button>
-        </div>
-      </form>
-      )}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+        <input id="input-kategori" value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama kategori baru..." style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} onKeyDown={e => { if (e.key === 'Enter') simpan() }} />
+        <button onClick={simpan} style={{ padding: '10px 16px', borderRadius: 8, border: 'none', background: editId ? '#f59e0b' : '#2563eb', color: '#fff', fontWeight: 'bold' }}>{editId ? 'Update' : 'Simpan'}</button>
+        {editId && <button onClick={() => { setEditId(null); setNama('') }} style={{ padding: '10px 12px', borderRadius: 8, border: 'none', background: '#e5e7eb' }}>Batal</button>}
+      </div>
 
-      <b>Daftar Kategori</b>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-        {kategoris.map(k => (
-          <div key={k.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+      <b>Daftar Kategori {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
+      <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {loading && <div style={{ textAlign: 'center', color: '#888' }}>Loading...</div>}
+        {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada kategori untuk toko ini. Tambah di atas.</div>}
+        {list.map(x => (
+          <div key={x.id} style={{ background: '#fff', padding: '10px 12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <b>{k.nama}</b><br />
-              <span style={{ fontSize: 12, color: '#888' }}>{k.created_at ? new Date(k.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</span>
+              <b style={{ fontSize: 14 }}>{x.nama}</b>
+              <div style={{ fontSize: 11, color: '#888' }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-              <button onClick={() => mulaiEdit(k)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef' }}>Edit</button>
-              <button onClick={() => hapus(k.id)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#fee' }}>Hapus</button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button onClick={() => mulaiEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
+              <button onClick={() => hapus(x.id)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
             </div>
           </div>
         ))}
-        {kategoris.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada kategori.</div>}
       </div>
     </div>
   )
