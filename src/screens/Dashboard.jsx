@@ -13,8 +13,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [filterHistori, setFilterHistori] = useState('semua')
 
   const hariIni = new Date().toISOString().slice(0, 10)
-  const sebulanLalu = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10) })()
-  const [tglMulai, setTglMulai] = useState(sebulanLalu)
+  // DEFAULT 1 MINGGU TERAKHIR (7 HARI, TERMASUK HARI INI)
+  const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
+  const [tglMulai, setTglMulai] = useState(semingguLalu)
   const [tglAkhir, setTglAkhir] = useState(hariIni)
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
@@ -116,7 +117,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
-        {/* HISTORI AKUN - TANPA NAMA TOKO DI SAMPINGNYA, TANPA TOMBOL KEMBALI */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
           <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
           <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
@@ -125,7 +125,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </select>
         </div>
 
-        {/* FILTER TANGGAL MULAI S/D AKHIR - DI ATAS MENU */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label>
@@ -138,7 +137,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </div>
         </div>
 
-        {/* MENU SEMUA / MASUK / KELUAR / PINDAH DANA - PINDAH KE BAWAH FILTER TANGGAL */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
           <button onClick={() => setFilterHistori('semua')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'semua' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'semua' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Semua</button>
           <button onClick={() => setFilterHistori('masuk')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'masuk' ? '#16a34a' : '#e5e7eb', color: filterHistori === 'masuk' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Masuk</button>
@@ -146,7 +144,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <button onClick={() => setFilterHistori('pindah')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'pindah' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Pindah Dana</button>
         </div>
 
-        {/* JUMLAH MASUK | JUMLAH KELUAR | SALDO AKHIR */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 140, background: '#dcfce7', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#166534' }}>Jumlah Masuk</div><b style={{ color: '#166534' }}>Rp {fmt(jumlahMasukHistori)}</b></div>
           <div style={{ flex: 1, minWidth: 140, background: '#fee2e2', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#991b1b' }}>Jumlah Keluar</div><b style={{ color: '#991b1b' }}>Rp {fmt(jumlahKeluarHistori)}</b></div>
@@ -165,7 +162,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Keterangan</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Kategori</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal Dibuat</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User Update</th>
+                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User</th>
               </tr>
             </thead>
             <tbody>
@@ -190,7 +187,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             </tbody>
           </table>
         </div>
-        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Geser tabel ke kanan kalau di HP untuk lihat kolom Tanggal Dibuat & User Update.</div>
+        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Geser tabel ke kanan kalau di HP untuk lihat kolom Tanggal Dibuat & User.</div>
       </div>
     )
   }
