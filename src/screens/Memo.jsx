@@ -31,7 +31,6 @@ export default function Memo({ user, tokoId, toko }) {
     if (parts.length > 1) return grouped + ',' + parts[1].replace(/[^0-9]/g, '').slice(0, 2)
     return grouped
   }
-  // ISI JADI LIST PER BARIS: "Shopping\nMakan" -> ["Shopping", "Makan"]
   function isiList(m) {
     const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
     return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
@@ -40,7 +39,6 @@ export default function Memo({ user, tokoId, toko }) {
   async function load() {
     if (!tokoIdNum) { setList([]); setLoading(false); return }
     setLoading(true)
-    // CUMA PAKAI memos, JANGAN KE memo LAGI
     const { data, error } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
     if (error) { console.log(error); setList([]) } else { setList(data || []) }
     setLoading(false)
@@ -61,15 +59,14 @@ export default function Memo({ user, tokoId, toko }) {
     if (!judul.trim()) return alert('Judul memo belum diisi')
     if (!tokoIdNum) return alert('Pilih toko dulu')
     const jumlah = parseNominal(nominalStr)
-    const now = new Date().toISOString()
-    const namaUser = user?.nama || user?.username || '-'
-    // KOLOM ISI DI DB NAMANYA keterangan
-    const payload = { judul: judul.trim(), keterangan: isi.trim(), jumlah, updated_at: now, updated_by: namaUser }
+    // CUMA KIRIM YANG PASTI ADA DI memos: judul, keterangan, jumlah, toko_id
+    // TIDAK ADA created_by / updated_by / updated_at BIAR NGGAK ERROR LAGI
+    const payload = { judul: judul.trim(), keterangan: isi.trim(), jumlah }
     if (editId) {
       const { error } = await supabase.from('memos').update(payload).eq('id', editId).eq('toko_id', tokoIdNum)
       if (error) return alert(error.message)
     } else {
-      const { error } = await supabase.from('memos').insert([{ ...payload, toko_id: tokoIdNum, created_by: namaUser }])
+      const { error } = await supabase.from('memos').insert([{ ...payload, toko_id: tokoIdNum }])
       if (error) return alert(error.message)
     }
     tutupForm(); load()
@@ -118,7 +115,6 @@ export default function Memo({ user, tokoId, toko }) {
             <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div style={{ minWidth: 0 }}>
                 <b style={{ fontSize: 14, color: '#2563eb' }}>{judulMemo}</b>
-                {/* ISI TAMPIL LIST PER BARIS */}
                 {lines.length > 0 && (
                   <div style={{ marginTop: 4 }}>
                     {lines.map((line, idx) => (
