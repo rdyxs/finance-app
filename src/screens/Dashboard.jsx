@@ -54,14 +54,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= jumlah
     })
     setSaldoPerAkun(saldoMap)
-    // MEMO TOKO INI
+    // MEMO - TANPA toko_id, KARENA DI memos NGGAK ADA KOLOM ITU
     let listMemo = []
-    const rMemo = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+    const rMemo = await supabase.from('memos').select('*').order('created_at', { ascending: false })
     if (!rMemo.error) listMemo = rMemo.data || []
-    else {
-      const rMemo2 = await supabase.from('memo').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
-      if (!rMemo2.error) listMemo = rMemo2.data || []
-    }
     setMemos(listMemo)
     setLoading(false)
   }
@@ -199,7 +195,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* TABEL DAFTAR AKUN - TETAP */}
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
           <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
@@ -219,13 +214,11 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       </div>
 
-      {/* TOMBOL BAWAH - TINGGAL TRANSAKSI + MEMO, AKUN / KATEGORI / KELOLA TOKO / KELOLA USER DIHAPUS */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
         <button onClick={() => onMenu && onMenu('transaksi')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Transaksi</button>
         <button onClick={() => onMenu && onMenu('memo')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
       </div>
 
-      {/* TABEL JUDUL MEMO - SAMA KAYAK DAFTAR AKUN */}
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000' }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
           <div style={{ flex: 1, padding: '6px 10px' }}>Judul Memo</div>
