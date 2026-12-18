@@ -4,100 +4,64 @@ import { supabase } from '../supabase'
 
 export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChanged }) {
   const [list, setList] = useState([])
-  const [allUsers, setAllUsers] = useState([])
+  const [allUsers, setAllUsers] = useState([]) // dari app_users
   const [loading, setLoading] = useState(true)
   const [nama, setNama] = useState('')
-  const [selectedUsers, setSelectedUsers] = useState([])
+  const [selectedUsers, setSelectedUsers] = useState([]) // array id user (app_users.id)
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState(null)
   const [editNama, setEditNama] = useState('')
   const [editUsers, setEditUsers] = useState([])
 
-  function parseUsers(t) {
-    const raw = t.users ?? t.user_akses ?? t.allowed_users ?? t.akses_user ?? ''
-    if (!raw) return []
-    if (Array.isArray(raw)) return raw.map(x => String(x).trim()).filter(Boolean)
-    if (typeof raw === 'string') {
-      const s = raw.trim()
-      if (s.startsWith('[')) { try { const arr = JSON.parse(s); if (Array.isArray(arr)) return arr.map(x => String(x).trim()).filter(Boolean) } catch {} }
-      return s.split(',').map(x => x.trim()).filter(Boolean)
-    }
-    return []
+  // NAMA TAMPILAN USER: nama (email) - misal: lopoo (lopoo@gmail.com)
+  function labelUser(u) {
+    if (!u) return '-'
+    if (u.nama && u.email && u.nama !== u.email) return `${u.nama} (${u.email})`
+    return u.nama || u.email || String(u.id)
   }
-  function usersKeString(arr) { return (arr || []).join(', ') }
   function namaUser(u) {
-    if (typeof u === 'string') return u
-    return u.username || u.user || u.nama || u.name || u.email || String(u.id || '')
+    return u.nama || u.email || String(u.id || '')
   }
 
-  // LOAD USER DARI SEMUA SUMBER YANG MUNGKIN - BIAR NGGAK CUMA ADMIN
+  // USER YANG BISA AKSES TOKO INI = YANG allowed_tokos-NYA ADA ID TOKO INI
+  function usersUntukToko(tokoIdX) {
+    return allUsers.filter(u => {
+      const arr = u.allowed_tokos || []
+      if (!Array.isArray(arr)) return false
+      return arr.map(x => String(x)).includes(String(tokoIdX))
+    })
+  }
+
   async function loadUsers() {
-    const gabung = new Map() // key = username lowercase, value = object user
-    function tambah(arr) {
-      ;(arr || []).forEach(u => {
-        const nama = namaUser(u)
-        if (!nama) return
-        const key = nama.toLowerCase()
-        if (!gabung.has(key)) gabung.set(key, typeof u === 'string' ? { username: nama } : { ...u, username: nama })
-      })
+    const { data, error } = await supabase.from('app_users').select('*').order('created_at', { ascending: false })
+    if (!error && data) {
+      setAllUsers(data)
+      return data
     }
-
-    // 1. COBA TABEL users
-    try { const r = await supabase.from('users').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
-    // 2. COBA TABEL user (SINGULAR - INI YANG DIPAKE KELOLA USER BIASANYA)
-    try { const r = await supabase.from('user').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
-    // 3. COBA TABEL pengguna
-    try { const r = await supabase.from('pengguna').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
-    // 4. COBA TABEL profiles
-    try { const r = await supabase.from('profiles').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
-    // 5. COBA TABEL akun_user / user_toko
-    try { const r = await supabase.from('akun_user').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
-    try { const r = await supabase.from('user_toko').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
-
-    // 6. DARI TRANSAKSI - created_by / updated_by / updated_user (PASTI ADA LOPOO, LOKONG, DLL DISINI)
-    try {
-      const r = await supabase.from('transaksis').select('created_by,updated_by,updated_user').limit(1000)
-      if (!r.error && r.data) {
-        r.data.forEach(t => {
-          if (t.created_by) tambah([{ username: String(t.created_by) }])
-          if (t.updated_by) tambah([{ username: String(t.updated_by) }])
-          if (t.updated_user) tambah([{ username: String(t.updated_user) }])
-        })
-      }
-    } catch {}
-
-    // 7. DARI TOKO-Toko LAMA - KOLOM users-NYA
-    try {
-      const r = await supabase.from('tokos').select('users,user_akses,allowed_users')
-      if (!r.error && r.data) {
-        r.data.forEach(t => parseUsers(t).forEach(u => tambah([{ username: u }])))
-      }
-    } catch {}
-
-    // 8. USER YANG LAGI LOGIN - BIAR NGGAK HILANG
-    if (user) tambah([{ username: namaUser(user), nama: user?.nama, email: user?.email }])
-
-    const hasil = Array.from(gabung.values()).sort((a, b) => namaUser(a).localeCompare(namaUser(b)))
-    console.log('USER KETEMU:', hasil.map(u => namaUser(u)))
-    setAllUsers(hasil)
-    return hasil
+    console.log('app_users error', error)
+    setAllUsers([])
+    return []
   }
 
   async function load() {
     setLoading(true)
-    const { data, error } = await supabase.from('tokos').select('*').order('created_at', { ascending: false })
-    if (!error) setList(data || [])
+    const [rToko, rUser] = await Promise.all([
+      supabase.from('tokos').select('*').order('created_at', { ascending: false }),
+      supabase.from('app_users').select('*').order('created_at', { ascending: false })
+    ])
+    if (!rToko.error) setList(rToko.data || [])
+    if (!rUser.error) setAllUsers(rUser.data || [])
     setLoading(false)
   }
 
-  useEffect(() => { load(); loadUsers() }, [])
+  useEffect(() => { load() }, [])
 
-  function toggleUser(username, checked, isEdit) {
-    if (isEdit) setEditUsers(prev => checked ? [...prev, username] : prev.filter(x => x !== username))
-    else setSelectedUsers(prev => checked ? [...prev, username] : prev.filter(x => x !== username))
+  function toggleUser(userId, checked, isEdit) {
+    if (isEdit) setEditUsers(prev => checked ? [...prev, userId] : prev.filter(x => String(x) !== String(userId)))
+    else setSelectedUsers(prev => checked ? [...prev, userId] : prev.filter(x => String(x) !== String(userId)))
   }
   function pilihSemua(isEdit) {
-    const semua = allUsers.map(u => namaUser(u))
+    const semua = allUsers.map(u => u.id)
     if (isEdit) setEditUsers(semua)
     else setSelectedUsers(semua)
   }
@@ -106,14 +70,27 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
     else setSelectedUsers([])
   }
 
+  // SYNC KE app_users: USER YANG DICENTANG -> allowed_tokos DITAMBAH ID TOKO INI
+  // USER YANG NGGAK DICENTANG -> allowed_tokos DIHAPUS ID TOKO INI
+  async function syncAksesToko(tokoIdX, userIdsTerpilih) {
+    const terpilihSet = new Set((userIdsTerpilih || []).map(x => String(x)))
+    for (const u of allUsers) {
+      const lama = Array.isArray(u.allowed_tokos) ? u.allowed_tokos.map(x => String(x)) : []
+      const mauPunya = terpilihSet.has(String(u.id))
+      const sudahPunya = lama.includes(String(tokoIdX))
+      if (mauPunya === sudahPunya) continue
+      let baru
+      if (mauPunya) baru = [...lama, tokoIdX]
+      else baru = lama.filter(x => String(x) !== String(tokoIdX))
+      // SIMPAN JADI ARRAY OF NUMBER BIAR SAMA KAYAK KelolaUser.jsx
+      const baruNum = baru.map(x => Number(x)).filter(n => !isNaN(n))
+      await supabase.from('app_users').update({ allowed_tokos: baruNum }).eq('id', u.id)
+    }
+  }
+
   function bukaTambah() {
     setEditId(null); setNama(''); setSelectedUsers([])
-    if (user) {
-      const me = namaUser(user)
-      if (me) setSelectedUsers([me])
-    }
     setShowForm(true)
-    // RELOAD USER LAGI PAS BUKA FORM - BIAR PASTI LENGKAP
     loadUsers()
   }
   function tutupForm() {
@@ -122,47 +99,60 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
 
   async function simpanTambah() {
     if (!nama.trim()) return alert('Nama toko belum diisi')
-    const usersStr = usersKeString(selectedUsers)
-    let { error } = await supabase.from('tokos').insert([{ nama: nama.trim(), users: usersStr, user_akses: usersStr }])
-    if (error) {
-      const r2 = await supabase.from('tokos').insert([{ nama: nama.trim(), users: usersStr }])
-      if (r2.error) {
-        const r3 = await supabase.from('tokos').insert([{ nama: nama.trim() }])
-        if (r3.error) return alert(r3.error.message)
-      }
+    // 1. BUAT TOKO DULU
+    const { data, error } = await supabase.from('tokos').insert([{ nama: nama.trim() }]).select().single()
+    if (error) return alert(error.message)
+    const tokoBaruId = data?.id
+    // 2. SYNC AKSES KE app_users - INI YANG BIKIN BENERAN BISA AKSES
+    if (tokoBaruId) {
+      const usersStr = selectedUsers.map(id => {
+        const u = allUsers.find(x => String(x.id) === String(id))
+        return u ? namaUser(u) : String(id)
+      }).join(', ')
+      // SIMPAN JUGA DI TOKO BIAR DI DAFTAR TOKO KELIHATAN (CADANGAN TAMPILAN)
+      await supabase.from('tokos').update({ users: usersStr }).eq('id', tokoBaruId).then(() => {})
+      await syncAksesToko(tokoBaruId, selectedUsers)
     }
     tutupForm()
     await load()
     if (onTokoChanged) onTokoChanged()
-    alert('Toko baru tersimpan!')
+    alert('Toko baru tersimpan + akses user sudah di-update!')
   }
 
   function bukaEdit(t) {
     setEditId(t.id)
     setEditNama(t.nama || t.nama_toko || t.name || '')
-    setEditUsers(parseUsers(t))
+    // AMBIL DARI app_users, BUKAN DARI KOLOM users DI TOKO (YANG KOSONG)
+    setEditUsers(usersUntukToko(t.id).map(u => u.id))
     setShowForm(true)
     loadUsers()
   }
 
   async function simpanEdit() {
     if (!editNama.trim()) return alert('Nama toko belum diisi')
-    const usersStr = usersKeString(editUsers)
-    let { error } = await supabase.from('tokos').update({ nama: editNama.trim(), users: usersStr, user_akses: usersStr }).eq('id', editId)
-    if (error) {
-      const r2 = await supabase.from('tokos').update({ nama: editNama.trim(), users: usersStr }).eq('id', editId)
-      if (r2.error) {
-        const r3 = await supabase.from('tokos').update({ nama: editNama.trim() }).eq('id', editId)
-        if (r3.error) return alert(r3.error.message)
-      }
-    }
+    const { error } = await supabase.from('tokos').update({ nama: editNama.trim() }).eq('id', editId)
+    if (error) return alert(error.message)
+    const usersStr = editUsers.map(id => {
+      const u = allUsers.find(x => String(x.id) === String(id))
+      return u ? namaUser(u) : String(id)
+    }).join(', ')
+    await supabase.from('tokos').update({ users: usersStr }).eq('id', editId).then(() => {})
+    await syncAksesToko(editId, editUsers)
     tutupForm()
     await load()
     if (onTokoChanged) onTokoChanged()
+    alert('Toko berhasil di-edit + akses user sudah di-update!')
   }
 
   async function hapus(t) {
     if (!confirm(`Yakin hapus toko "${t.nama || t.nama_toko || t.name}"?`)) return
+    // HAPUS JUGA DARI allowed_tokos SEMUA USER BIAR NGGAK NYANGKUT
+    for (const u of allUsers) {
+      const lama = Array.isArray(u.allowed_tokos) ? u.allowed_tokos.map(x => String(x)) : []
+      if (!lama.includes(String(t.id))) continue
+      const baru = lama.filter(x => String(x) !== String(t.id)).map(x => Number(x))
+      await supabase.from('app_users').update({ allowed_tokos: baru }).eq('id', u.id)
+    }
     const { error } = await supabase.from('tokos').delete().eq('id', t.id)
     if (error) return alert(error.message)
     await load()
@@ -200,30 +190,33 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
             style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }}
           />
 
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>User yang bisa akses toko ini ({allUsers.length} user)</label>
-          <div style={{ fontSize: 12, color: '#888', marginBottom: 6 }}>Centang user yang boleh lihat & pakai toko ini. Kosong = semua user bisa akses.</div>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-            <button onClick={() => pilihSemua(!!editId)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>Pilih Semua</button>
-            <button onClick={() => hapusSemua(!!editId)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>Hapus Semua</button>
-            <button onClick={loadUsers} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>🔄 Refresh User</button>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>User yang bisa akses toko ini ({allUsers.length} user - dari app_users)</label>
+          <div style={{ fontSize: 12, color: '#888', marginBottom: 6 }}>Centang user yang boleh akses toko ini. Ini akan update `allowed_tokos` di Kelola User, jadi beneran bisa login ke toko ini.</div>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => pilihSemua(!!editId)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>Pilih Semua</button>
+            <button type="button" onClick={() => hapusSemua(!!editId)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>Hapus Semua</button>
+            <button type="button" onClick={loadUsers} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>🔄 Refresh User</button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto', border: '1px solid #eee', borderRadius: 8, padding: 8, background: '#f9fafb' }}>
-            {allUsers.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Lagi load user... Kalau tetep kosong, pencet 🔄 Refresh User.</div>}
-            {allUsers.map((u, idx) => {
-              const uname = namaUser(u)
-              const cek = editId ? editUsers.includes(uname) : selectedUsers.includes(uname)
+            {allUsers.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada user di app_users. Buat dulu di 👥 Kelola User.</div>}
+            {allUsers.map((u) => {
+              const cek = editId ? editUsers.map(x => String(x)).includes(String(u.id)) : selectedUsers.map(x => String(x)).includes(String(u.id))
               return (
-                <label key={idx} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#fff', padding: '8px 10px', borderRadius: 8, border: cek ? '2px solid #2563eb' : '1px solid #ddd', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={cek} onChange={e => toggleUser(uname, e.target.checked, !!editId)} style={{ width: 18, height: 18 }} />
-                  <span style={{ fontWeight: 'bold', fontSize: 14 }}>{uname}</span>
-                  {u.nama && u.username && u.nama !== u.username && <span style={{ fontSize: 12, color: '#888' }}>({u.nama})</span>}
-                  {u.email && <span style={{ fontSize: 12, color: '#888' }}>{u.email}</span>}
+                <label key={u.id} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#fff', padding: '8px 10px', borderRadius: 8, border: cek ? '2px solid #2563eb' : '1px solid #ddd', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={cek} onChange={e => toggleUser(u.id, e.target.checked, !!editId)} style={{ width: 18, height: 18 }} />
+                  <span style={{ fontWeight: 'bold', fontSize: 14 }}>{u.nama || '-'}</span>
+                  <span style={{ fontSize: 12, color: '#888' }}>{u.email || ''}</span>
                 </label>
               )
             })}
           </div>
           <div style={{ fontSize: 12, color: '#2563eb', fontWeight: 'bold', marginTop: 6 }}>
-            Dipilih: {(editId ? editUsers : selectedUsers).length > 0 ? (editId ? editUsers : selectedUsers).join(', ') : 'Semua user (kosong)'}
+            Dipilih: {(editId ? editUsers : selectedUsers).length > 0
+              ? (editId ? editUsers : selectedUsers).map(id => {
+                  const u = allUsers.find(x => String(x.id) === String(id))
+                  return u ? namaUser(u) : String(id)
+                }).join(', ')
+              : 'Belum ada yang dipilih = nggak ada user yang bisa akses (kecuali admin)'}
           </div>
 
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
@@ -240,7 +233,8 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
         {list.map(t => {
           const namaToko = t.nama || t.nama_toko || t.name || '-'
           const aktif = t.aktif ?? t.is_active ?? true
-          const usersToko = parseUsers(t)
+          // HITUNG DARI app_users.allowed_tokos - BUKAN DARI KOLOM users YANG KOSONG
+          const usersToko = usersUntukToko(t.id)
           const isPilih = String(t.id) === String(tokoId)
           return (
             <div key={t.id} style={{ background: '#fff', padding: '12px 14px', borderRadius: 10, border: isPilih ? '2px solid #2563eb' : '1px solid #eee', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -249,8 +243,9 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
                   <b style={{ fontSize: 15, textTransform: 'uppercase' }}>{namaToko}</b>
                   <div style={{ fontSize: 12, color: aktif ? '#16a34a' : '#888', fontWeight: 'bold' }}>• {aktif ? 'Aktif' : 'Nonaktif'}</div>
                   <div style={{ fontSize: 12, color: '#888' }}>{fmtTgl(t.created_at)}</div>
-                  {/* KALAU KOSONG = TOKO LAMA, BELUM DISET - MAKANYA TAMPIL "Semua user" */}
-                  <div style={{ fontSize: 12, color: '#2563eb' }}>User: {usersToko.length > 0 ? usersToko.join(', ') : 'Semua user (belum diset)'}</div>
+                  <div style={{ fontSize: 12, color: '#2563eb' }}>
+                    User: {usersToko.length > 0 ? usersToko.map(u => namaUser(u)).join(', ') : 'Belum ada user yang bisa akses'}
+                  </div>
                   {isPilih && <div style={{ fontSize: 12, color: '#2563eb', fontWeight: 'bold' }}>✓ Sedang dipilih</div>}
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
