@@ -1,36 +1,19 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import type { Metadata } from 'next'
+import './globals.css'
 
 export const metadata: Metadata = {
-  title: "Finance App",
-  description: "LM Finance App",
-  icons: {
-    icon: "/icon.png",
-  },
-};
+  title: 'Keuangan Toko',
+  description: 'Aplikasi keuangan toko',
+}
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="id">
+      <body style={{ margin: 0, padding: 0, background: '#f3f4f6', fontFamily: 'sans-serif' }}>
+        {/* HEADER DI SINI UDAH NGGAK ADA NAMA USER LAGI */}
+        {/* Header toko + menu sekarang dipegang sama page.tsx aja, biar nggak dobel */}
+        {children}
+      </body>
     </html>
-  );
+  )
 }
