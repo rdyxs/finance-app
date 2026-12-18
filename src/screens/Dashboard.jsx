@@ -33,7 +33,6 @@ function parseIsiKeItems(raw) {
     return { nama: line, nominal: '' }
   })
 }
-// ISI MEMO: "-" DIGANTI ":"
 function labelItem(line) {
   if (line.includes('|')) {
     const [nama, nom] = line.split('|')
@@ -90,7 +89,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [tambahDue, setTambahDue] = useState('')
   const [tambahIngatkan, setTambahIngatkan] = useState(false)
   const [tambahIngatkanHari, setTambahIngatkanHari] = useState(3)
-  // DRAG / GESER MEMO
   const [dragId, setDragId] = useState(null)
   const [dragOverId, setDragOverId] = useState(null)
   const [pressTimer, setPressTimer] = useState(null)
@@ -105,6 +103,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
   const editTotal = editItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
   const tambahTotal = tambahItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
+  // INFO DI ATAS DAFTAR AKUN
+  const namaUser = user?.nama || user?.username || user?.name || user?.email || '-'
+  const namaToko = toko?.nama || toko?.nama_toko || toko?.name || '-'
+  const hariTanggal = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   useEffect(() => {
     if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setShowTambahMemo(false); setLoading(false); return }
@@ -143,12 +145,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setLoading(false)
   }
 
-  // SIMPAN URUTAN MEMO KE DATABASE BIAR PRIORITAS NGGAK BALIK LAGI PAS REFRESH
   async function simpanUrutan(arr) {
     const updates = arr.map((m, idx) => supabase.from('memos').update({ urutan: idx + 1 }).eq('id', m.id))
     await Promise.all(updates)
   }
-  // JADIKAN PRIORITAS PERTAMA - BUAT HP, KALAU DRAG SUSAH TINGGAL PENCET INI
   async function jadikanPertama(m) {
     const arr = [m, ...memos.filter(x => x.id !== m.id)]
     setMemos(arr)
@@ -173,7 +173,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (dragId != null) simpanUrutan(memos)
     setDragId(null); setDragOverId(null)
   }
-  // TEKAN TAHAN DI HP -> LANGSUNG JADI PRIORITAS PERTAMA
   function tekanTahanMulai(m) {
     const t = setTimeout(() => { jadikanPertama(m) }, 500)
     setPressTimer(t)
@@ -361,6 +360,13 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
+      {/* INFO DI ATAS DAFTAR AKUN - PINDAHAN DARI HEADER ATAS */}
+      <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #000', padding: '10px 12px', marginBottom: 12 }}>
+        <div style={{ fontSize: 15, fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{namaUser}</div>
+        <div style={{ fontSize: 13, fontWeight: 'bold' }}>{namaToko}</div>
+        <div style={{ fontSize: 12, color: '#666' }}>{hariTanggal}</div>
+      </div>
+
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
           <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
@@ -370,7 +376,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         {!loading && akuns.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada akun untuk toko ini.</div>}
         {akuns.map((a, i) => (
           <div key={a.id} onClick={() => bukaHistori(a)} style={{ display: 'flex', background: i % 2 === 0 ? '#ffffff' : '#d9eefb', borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
-            {/* TANDA ">" DIHAPUS, TINGGAL NAMA AKUN BIRU TEBAL KAPITAL */}
             <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{a.nama}</div>
             <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold', color: (Number(saldoPerAkun[a.id]) || 0) < 0 ? '#dc2626' : '#000' }}>{fmt(saldoPerAkun[a.id])}</div>
           </div>
@@ -471,7 +476,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       )}
 
-      {/* DAFTAR MEMO - JUDUL KUNING DIHAPUS, TIAP MEMO JADI KARTU SENDIRI, BISA DIGESER */}
       {memos.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13, background: '#fff', borderRadius: 8, border: '1px solid #000' }}>Belum ada memo untuk toko ini.</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {memos.map((m, i) => {
@@ -493,24 +497,23 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
               style={{ background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), border: isOver ? '2px dashed #2563eb' : '1px solid #000', borderRadius: 8, padding: '8px 10px', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                 <div style={{ minWidth: 0, flex: 1 }} onClick={() => bukaEditMemo(m)}>
-                  {/* JUDUL MEMO: BIRU TEBAL KAPITAL, TANPA ">" */}
                   <div style={{ fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{m.judul || m.title || m.nama || '-'}</div>
                   {lines.map((line, idx) => <div key={idx} style={{ fontSize: 12, color: '#333' }}>• {labelItem(line)}</div>)}
                   {nilai(m) > 0 && <div style={{ fontSize: 13, fontWeight: 'bold', marginTop: 2 }}>Nominal: Rp {fmt(nilai(m))}</div>}
-                  {/* KATA "INGATKAN ..." DIHAPUS, TINGGAL JATUH TEMPO + SISA HARI */}
                   {due && <div style={{ fontSize: 12, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 2 }}>📅 Jatuh tempo: {fmtTgl(due)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}</div>}
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
-                  <span style={{ fontSize: 11, color: '#888', textAlign: 'center' }}>⋮⋮</span>
-                  {i !== 0 && <button onClick={e => { e.stopPropagation(); jadikanPertama(m) }} title="Jadikan prioritas pertama" style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#2563eb', color: '#fff', fontSize: 11, fontWeight: 'bold', cursor: 'pointer' }}>↑ Prioritas</button>}
-                  {i === 0 && <span style={{ padding: '4px 8px', borderRadius: 6, background: '#fef9c3', fontSize: 11, fontWeight: 'bold', textAlign: 'center' }}>★ Utama</span>}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0, alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, color: '#888' }}>⋮⋮</span>
+                  {/* CUMA PANAH KE ATAS TEBAL, NGGAK ADA KATA "UTAMA" / "PRIORITAS" LAGI */}
+                  {i !== 0 && <button onClick={e => { e.stopPropagation(); jadikanPertama(m) }} title="Jadikan pertama" style={{ width: 36, height: 36, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer' }}>↑</button>}
+                  {i === 0 && <span title="Sudah paling atas" style={{ width: 36, height: 36, borderRadius: 8, background: '#e5e7eb', color: '#9ca3af', fontSize: 22, fontWeight: '900', lineHeight: '36px', textAlign: 'center' }}>↑</span>}
                 </div>
               </div>
             </div>
           )
         })}
       </div>
-      {memos.length > 1 && <div style={{ fontSize: 11, color: '#888', textAlign: 'center', marginTop: 6 }}>Tekan tahan kartu memo lalu geser untuk ubah prioritas, atau pencet ↑ Prioritas untuk jadikan pertama.</div>}
+      {memos.length > 1 && <div style={{ fontSize: 11, color: '#888', textAlign: 'center', marginTop: 6 }}>Tekan tahan kartu memo lalu geser, atau pencet ↑ untuk jadikan pertama.</div>}
     </div>
   )
 }
