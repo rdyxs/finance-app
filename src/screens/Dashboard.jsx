@@ -413,7 +413,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   })
   const historiDenganSaldo = [...historiDenganSaldoAsc].reverse()
 
-  // ===== BARU: LABEL + KUNCI PERIODE =====
+  // ===== PIVOT: KATEGORI = BARIS, TANGGAL = KOLOM =====
   function labelPeriodeKategori(tanggalStr) {
     if (!tanggalStr) return '-'
     const d = new Date(String(tanggalStr).slice(0, 10) + 'T00:00:00')
@@ -426,7 +426,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       const f = (x) => x.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })
       return `${f(senin)} - ${f(minggu)} ${d.getFullYear()}`
     }
-    if (periodeKategori === 'bulanan') return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+    if (periodeKategori === 'bulanan') return d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })
     return String(d.getFullYear())
   }
   function kunciPeriodeKategori(tanggalStr) {
@@ -442,30 +442,35 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (periodeKategori === 'bulanan') return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     return String(d.getFullYear())
   }
-  const rekapKategori = (() => {
-    const map = new Map()
+  const pivot = (() => {
+    // Kumpulin periode + kategori, SKIP Pindah Dana (---)
+    const periodeMap = new Map()
+    const katMasukSet = new Set()
+    const katKeluarSet = new Set()
+    const data = {}
     historiFilter.forEach(t => {
       if (isPindah(t)) return
       const kat = namaKategoriById(t.kategori_id ?? t.kategori)
       const tgl = String(t.tanggal || '').slice(0, 10)
-      const key = kunciPeriodeKategori(tgl) + '||' + kat
-      if (!map.has(key)) map.set(key, { periodeKey: kunciPeriodeKategori(tgl), periodeLabel: labelPeriodeKategori(tgl), kategori: kat, count: 0, masuk: 0, keluar: 0 })
-      const r = map.get(key)
-      r.count += 1
+      const pk = kunciPeriodeKategori(tgl)
+      if (!periodeMap.has(pk)) periodeMap.set(pk, labelPeriodeKategori(tgl))
+      const jenis = String(t.jenis).toLowerCase()
       const j = nilai(t)
-      if (String(t.jenis).toLowerCase() === 'masuk') r.masuk += j
-      else r.keluar += j
+      if (jenis === 'masuk') katMasukSet.add(kat)
+      else katKeluarSet.add(kat)
+      const key = kat + '||' + pk + '||' + jenis
+      data[key] = (data[key] || 0) + j
     })
-    return Array.from(map.values()).sort((a, b) => String(b.periodeKey).localeCompare(String(a.periodeKey)) || String(a.kategori).localeCompare(String(b.kategori)))
-  })()
-  // GROUPING BUAT BARIS KUNING TANGGAL
-  const rekapPerTanggal = (() => {
-    const map = new Map()
-    rekapKategori.forEach(r => {
-      if (!map.has(r.periodeKey)) map.set(r.periodeKey, { periodeKey: r.periodeKey, periodeLabel: r.periodeLabel, items: [] })
-      map.get(r.periodeKey).items.push(r)
-    })
-    return Array.from(map.values()).sort((a, b) => String(b.periodeKey).localeCompare(String(a.periodeKey)))
+    const periodes = Array.from(periodeMap.entries()).sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+    const katMasuk = Array.from(katMasukSet).sort()
+    const katKeluar = Array.from(katKeluarSet).sort()
+    const get = (kat, pk, jenis) => data[kat + '||' + pk + '||' + jenis] || 0
+    const totalMasukPer = periodes.map(([pk]) => katMasuk.reduce((s, k) => s + get(k, pk, 'masuk'), 0))
+    const totalKeluarPer = periodes.map(([pk]) => katKeluar.reduce((s, k) => s + get(k, pk, 'keluar'), 0))
+    const selisihPer = totalMasukPer.map((v, i) => v - totalKeluarPer[i])
+    const totalMasukAll = totalMasukPer.reduce((s, v) => s + v, 0)
+    const totalKeluarAll = totalKeluarPer.reduce((s, v) => s + v, 0)
+    return { periodes, katMasuk, katKeluar, get, totalMasukPer, totalKeluarPer, selisihPer, totalMasukAll, totalKeluarAll }
   })()
 
   if (selectedAkun) {
@@ -615,35 +620,66 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 600 }}>
               <thead><tr style={{ background: '#ffff00' }}>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Kategori</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Total Masuk</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Total Keluar</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Selisih</th>
+                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', minWidth: 130 }}>Kategori</th>
+                {pivot.periodes.map(([pk, label]) => (
+                  <th key={pk} style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>{label}</th>
+                ))}
+                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Total</th>
               </tr></thead>
               <tbody>
-                {loadingHistori && <tr><td colSpan={4} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Loading...</td></tr>}
-                {!loadingHistori && rekapKategori.length === 0 && <tr><td colSpan={4} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
-                {rekapPerTanggal.map((g) => (
+                {loadingHistori && <tr><td colSpan={pivot.periodes.length + 2} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Loading...</td></tr>}
+                {!loadingHistori && pivot.periodes.length === 0 && <tr><td colSpan={2} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
+                {!loadingHistori && pivot.periodes.length > 0 && (
                   <>
-                    <tr key={'tgl-' + g.periodeKey} style={{ background: '#ffff00' }}>
-                      <td colSpan={4} style={{ padding: '6px 8px', border: '1px solid #000', fontWeight: 'bold' }}>{g.periodeLabel}</td>
+                    {pivot.katMasuk.map((kat, idx) => {
+                      const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'masuk'), 0)
+                      return (
+                        <tr key={'m-' + kat} style={{ background: idx % 2 === 0 ? '#fff' : '#d9eefb' }}>
+                          <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{kat}</td>
+                          {pivot.periodes.map(([pk]) => {
+                            const v = pivot.get(kat, pk, 'masuk')
+                            return <td key={pk} style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', color: '#16a34a' }}>{v ? fmt(v) : ''}</td>
+                          })}
+                          <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold', color: '#16a34a' }}>{total ? fmt(total) : ''}</td>
+                        </tr>
+                      )
+                    })}
+                    <tr style={{ background: '#dcfce7', fontWeight: 'bold' }}>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000' }}>Total Masuk</td>
+                      {pivot.totalMasukPer.map((v, i) => <td key={i} style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{v ? fmt(v) : ''}</td>)}
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{pivot.totalMasukAll ? fmt(pivot.totalMasukAll) : ''}</td>
                     </tr>
-                    {g.items.map((r, i) => (
-                      <tr key={r.periodeKey + '||' + r.kategori} style={{ background: i % 2 === 0 ? '#fff' : '#d9eefb' }}>
-                        <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{r.kategori}</td>
-                        <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', color: '#16a34a' }}>{r.masuk ? fmt(r.masuk) : '-'}</td>
-                        <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', color: '#dc2626' }}>{r.keluar ? fmt(r.keluar) : '-'}</td>
-                        <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold' }}>{fmt(r.masuk - r.keluar)}</td>
-                      </tr>
-                    ))}
+                    {pivot.katKeluar.map((kat, idx) => {
+                      const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'keluar'), 0)
+                      return (
+                        <tr key={'k-' + kat} style={{ background: idx % 2 === 0 ? '#fff' : '#d9eefb' }}>
+                          <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{kat}</td>
+                          {pivot.periodes.map(([pk]) => {
+                            const v = pivot.get(kat, pk, 'keluar')
+                            return <td key={pk} style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', color: '#dc2626' }}>{v ? fmt(v) : ''}</td>
+                          })}
+                          <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold', color: '#dc2626' }}>{total ? fmt(total) : ''}</td>
+                        </tr>
+                      )
+                    })}
+                    <tr style={{ background: '#fee2e2', fontWeight: 'bold' }}>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000' }}>Total Keluar</td>
+                      {pivot.totalKeluarPer.map((v, i) => <td key={i} style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{v ? fmt(v) : ''}</td>)}
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{pivot.totalKeluarAll ? fmt(pivot.totalKeluarAll) : ''}</td>
+                    </tr>
+                    <tr style={{ background: '#fef9c3', fontWeight: 'bold' }}>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000' }}>Selisih</td>
+                      {pivot.selisihPer.map((v, i) => <td key={i} style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{v ? fmt(v) : ''}</td>)}
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{fmt(pivot.totalMasukAll - pivot.totalKeluarAll)}</td>
+                    </tr>
                   </>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
         )}
 
-        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Klik kartu / baris untuk Edit & Hapus. Urutan: tanggal baru paling atas.</div>
+        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Klik kartu / baris untuk Edit & Hapus. Urutan: tanggal baru paling atas. Tabel Kategori: geser ke kanan kalau tanggalnya banyak.</div>
       </div>
     )
   }
