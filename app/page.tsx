@@ -7,8 +7,7 @@ import Transaksi from '../src/screens/Transaksi'
 import Akun from '../src/screens/Akun'
 import Kategori from '../src/screens/Kategori'
 import KelolaToko from '../src/screens/KelolaToko'
-// ❌ HAPUS: import Laporan from '../src/screens/Laporan' -> FILE-NYA NGGAK ADA
-// ❌ HAPUS: import Toko from '../src/screens/Toko' -> NAMANYA KELOLATOKO
+import Login from '../src/screens/Login'
 
 export default function Home() {
   const [user, setUser] = useState<any>(null)
@@ -23,6 +22,17 @@ export default function Home() {
   useEffect(() => { cekUser() }, [])
 
   async function cekUser() {
+    // 1. CEK DULU USER DARI LOGIN ASLI (LOCALSTORAGE / YANG DIKIRIM LOGIN.JSX)
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('user') : null
+      if (saved) {
+        const u = JSON.parse(saved)
+        setUser(u)
+        loadTokos()
+        return
+      }
+    } catch {}
+    // 2. BARU CEK SUPABASE AUTH
     const { data } = await supabase.auth.getUser()
     if (data?.user) {
       setUser(data.user)
@@ -30,6 +40,15 @@ export default function Home() {
     } else {
       setLoadingUser(false)
     }
+  }
+
+  // DIPANGGIL LANGSUNG DARI Login.jsx KALAU LOGIN BERHASIL
+  function handleLoginSuccess(u: any) {
+    if (u) {
+      setUser(u)
+      try { localStorage.setItem('user', JSON.stringify(u)) } catch {}
+    }
+    loadTokos()
   }
 
   async function loadTokos() {
@@ -42,6 +61,7 @@ export default function Home() {
 
   async function logout() {
     if (!confirm('Yakin logout?')) return
+    try { localStorage.removeItem('user') } catch {}
     await supabase.auth.signOut()
     setUser(null)
     setMenu('dashboard')
@@ -62,12 +82,8 @@ export default function Home() {
   }
 
   if (!user) {
-    return (
-      <div style={{ maxWidth: 360, margin: '60px auto', padding: 16 }}>
-        <h2 style={{ textAlign: 'center', color: '#2563eb' }}>Login</h2>
-        <LoginForm onLogin={cekUser} />
-      </div>
-    )
+    // PAKAI LOGIN ASLI LAGI, BUKAN FORM EMAIL BUATAN SAYA
+    return <Login onLogin={handleLoginSuccess} onLoginSuccess={handleLoginSuccess} />
   }
 
   return (
@@ -126,7 +142,6 @@ export default function Home() {
   )
 }
 
-// LAPORAN INLINE - KARENA FILE Laporan.jsx NGGAK ADA DI src/screens/
 function LaporanInline({ tokoId, toko }: any) {
   const [trx, setTrx] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -169,29 +184,6 @@ function LaporanInline({ tokoId, toko }: any) {
           </div>
         ))}
       </div>
-    </div>
-  )
-}
-
-function LoginForm({ onLogin }: { onLogin: () => void }) {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
-
-  async function login() {
-    if (!email.trim() || !password) return alert('Isi email & password')
-    setLoading(true)
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    setLoading(false)
-    if (error) return alert(error.message)
-    onLogin()
-  }
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" type="email" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', fontSize: 14 }} />
-      <input value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" type="password" onKeyDown={e => { if (e.key === 'Enter') login() }} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', fontSize: 14 }} />
-      <button onClick={login} disabled={loading} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{loading ? 'Loading...' : 'Login'}</button>
     </div>
   )
 }
