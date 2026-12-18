@@ -1,57 +1,78 @@
 "use client"
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { supabase } from '../supabase'
 
-export default function Login({ onLogin }) {
-  const [loginId, setLoginId] = useState('')
+export default function Login({ onLogin, onLoginSuccess }) {
+  const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState('')
 
-  useEffect(() => {
-    const saved = localStorage.getItem('finance_saved_login')
-    if (saved) {
-      try {
-        const p = JSON.parse(saved)
-        setLoginId(p.loginId || '')
-        setPassword(p.password || '')
-        setRemember(true)
-      } catch {}
-    }
-  }, [])
+  async function handleSubmit(e) {
+    e?.preventDefault()
+    setErr('')
+    if (!username.trim()) return setErr('Username belum diisi')
+    if (!password) return setErr('Password belum diisi')
+    setLoading(true)
+    try {
+      // COBA LOGIN LEWAT TABEL USERS DULU (USERNAME / PASSWORD BIASA)
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('username', username.trim())
+        .single()
 
-  async function handleLogin(e) {
-    e.preventDefault()
-    const cleanId = loginId.trim().toLowerCase()
-    const cleanPass = password.trim()
-    const { data, error } = await supabase
-      .from('app_users')
-      .select('*')
-      .eq('password', cleanPass)
-      .or(`email.eq.${cleanId},nama.eq.${cleanId}`)
-      .maybeSingle()
-    if (error) { alert('Supabase Error: ' + error.message); return }
-    if (!data) { alert('Nama / Email / password salah'); return }
-    if (remember) {
-      localStorage.setItem('finance_saved_login', JSON.stringify({ loginId: loginId.trim(), password: password.trim() }))
-    } else {
-      localStorage.removeItem('finance_saved_login')
+      if (!userError && userData) {
+        if (String(userData.password) === String(password)) {
+          const u = { id: userData.id, nama: userData.nama || userData.username, username: userData.username, email: userData.email || '', role: userData.role || 'admin' }
+          try {
+            if (remember) localStorage.setItem('user', JSON.stringify(u))
+            else localStorage.removeItem('user')
+          } catch {}
+          if (onLogin) onLogin(u)
+          if (onLoginSuccess) onLoginSuccess(u)
+          setLoading(false)
+          return
+        } else {
+          setErr('Password salah')
+          setLoading(false)
+          return
+        }
+      }
+
+      // KALAU NGGAK KETEMU DI TABEL USERS, COBA SUPABASE AUTH
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: username.includes('@') ? username.trim() : `${username.trim()}@local.com`,
+        password: password
+      })
+      if (error) {
+        setErr('Username / Password salah')
+        setLoading(false)
+        return
+      }
+      const u = data.user ? { id: data.user.id, nama: data.user.user_metadata?.nama || username.trim(), username: username.trim(), email: data.user.email || '' } : null
+      if (u) {
+        try { if (remember) localStorage.setItem('user', JSON.stringify(u)) } catch {}
+        if (onLogin) onLogin(u)
+        if (onLoginSuccess) onLoginSuccess(u)
+      }
+    } catch (e2) {
+      setErr('Gagal login, coba lagi')
     }
-    localStorage.setItem('finance_user', JSON.stringify(data))
-    onLogin(data)
+    setLoading(false)
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f3f4f6', padding: 16 }}>
-      <form onSubmit={handleLogin} style={{ background: '#fff', padding: 24, borderRadius: 12, width: '100%', maxWidth: 360, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h2 style={{ textAlign: 'center' }}>💰 Finance App</h2>
-        <input placeholder="Nama / Email" value={loginId} onChange={e => setLoginId(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-        <input placeholder="Password" type="password" value={password} onChange={e => setPassword(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
-          <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} style={{ width: 18, height: 18 }} />
-          Ingat saya / Remember me
-        </label>
-        <button style={{ padding: 12, borderRadius: 8, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold' }}>Login</button>
-      </form>
-    </div>
+    <form onSubmit={handleSubmit} style={{ background: '#fff', padding: 20, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'left', boxShadow: '0 2px 12px rgba(0,0,0,0.08)' }}>
+      {/* JUDUL FINANCE APP + EMOJI UDAH DIHAPUS - JUDULNYA CUMA DARI PAGE.TSX (APK KUG) */}
+      <input value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" autoComplete="username" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box' }} />
+      <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box' }} />
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>
+        <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} style={{ width: 18, height: 18 }} /> Ingat saya / Remember me
+      </label>
+      {err && <div style={{ fontSize: 13, color: '#dc2626', fontWeight: 'bold' }}>{err}</div>}
+      <button disabled={loading} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold', cursor: loading ? 'wait' : 'pointer' }}>{loading ? 'Loading...' : 'Login'}</button>
+    </form>
   )
 }
