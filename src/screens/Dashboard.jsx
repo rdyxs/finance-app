@@ -33,6 +33,40 @@ function parseIsiKeItems(raw) {
     return { nama: line, nominal: '' }
   })
 }
+function labelItem(line) {
+  if (line.includes('|')) {
+    const [nama, nom] = line.split('|')
+    const n = parseNominal(nom || '')
+    return n > 0 ? `${(nama || '').trim()} - Rp ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : (nama || '').trim()
+  }
+  return line
+}
+function isiList(m) {
+  const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
+  return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
+}
+function fmtTgl(s) { if (!s) return '-'; return new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
+// TANGGAL MERAH KALAU UDAH MASUK MASA PENGINGAT ATAU UDAH LEWAT JATUH TEMPO
+function isMerah(m) {
+  const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
+  if (!due) return false
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const d = new Date(due + 'T00:00:00')
+  if (today.getTime() > d.getTime()) return true // udah lewat
+  if (m.ingatkan) {
+    const hari = Number(m.ingatkan_hari ?? m.remind_days ?? 3) || 3
+    const mulai = new Date(d); mulai.setDate(mulai.getDate() - hari)
+    if (today.getTime() >= mulai.getTime()) return true
+  }
+  return false
+}
+function sisaHari(m) {
+  const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
+  if (!due) return null
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const d = new Date(due + 'T00:00:00')
+  return Math.round((d.getTime() - today.getTime()) / 86400000)
+}
 
 export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [akuns, setAkuns] = useState([])
@@ -47,10 +81,15 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [selectedMemo, setSelectedMemo] = useState(null)
   const [editJudul, setEditJudul] = useState('')
   const [editItems, setEditItems] = useState([{ nama: '', nominal: '' }])
-  // FORM TAMBAH MEMO DI DASHBOARD - DIBUKA DARI TOMBOL BIRU MEMO
+  const [editDue, setEditDue] = useState('')
+  const [editIngatkan, setEditIngatkan] = useState(false)
+  const [editIngatkanHari, setEditIngatkanHari] = useState(3)
   const [showTambahMemo, setShowTambahMemo] = useState(false)
   const [tambahJudul, setTambahJudul] = useState('')
   const [tambahItems, setTambahItems] = useState([{ nama: '', nominal: '' }])
+  const [tambahDue, setTambahDue] = useState('')
+  const [tambahIngatkan, setTambahIngatkan] = useState(false)
+  const [tambahIngatkanHari, setTambahIngatkanHari] = useState(3)
 
   const hariIni = new Date().toISOString().slice(0, 10)
   const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
@@ -65,10 +104,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   useEffect(() => {
     if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setShowTambahMemo(false); setLoading(false); return }
-    setSelectedAkun(null)
-    setSelectedMemo(null)
-    setShowTambahMemo(false)
-    load()
+    setSelectedAkun(null); setSelectedMemo(null); setShowTambahMemo(false); load()
   }, [tokoId])
 
   async function load() {
@@ -103,11 +139,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setLoading(false)
   }
 
-  // TOMBOL BIRU MEMO DI DASHBOARD -> LANGSUNG BUKA FORM TAMBAH MEMO DI SINI, NGGAK PINDAH MENU
   function bukaTambahMemo() {
     setSelectedMemo(null)
-    setTambahJudul('')
-    setTambahItems([{ nama: '', nominal: '' }])
+    setTambahJudul(''); setTambahItems([{ nama: '', nominal: '' }]); setTambahDue(''); setTambahIngatkan(false); setTambahIngatkanHari(3)
     setShowTambahMemo(true)
   }
   function ubahTambahItem(idx, key, val) {
@@ -125,11 +159,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (bersih.length === 0) return alert('Isi minimal 1 barang')
     const keterangan = bersih.map(it => it.nominal > 0 ? `${it.nama} | ${it.nominal.toLocaleString('id-ID')}` : it.nama).join('\n')
     const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
-    const { error } = await supabase.from('memos').insert([{ judul: tambahJudul.trim(), keterangan, jumlah, toko_id: tokoIdNum }])
+    const { error } = await supabase.from('memos').insert([{ judul: tambahJudul.trim(), keterangan, jumlah, toko_id: tokoIdNum, jatuh_tempo: tambahDue || null, ingatkan: tambahIngatkan, ingatkan_hari: Number(tambahIngatkanHari) || 3 }])
     if (error) return alert(error.message)
-    setShowTambahMemo(false)
-    setTambahJudul('')
-    setTambahItems([{ nama: '', nominal: '' }])
+    setShowTambahMemo(false); setTambahJudul(''); setTambahItems([{ nama: '', nominal: '' }]); setTambahDue(''); setTambahIngatkan(false); setTambahIngatkanHari(3)
     load()
   }
 
@@ -139,6 +171,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setSelectedMemo(m)
     setEditJudul(m.judul || m.title || m.nama || '')
     setEditItems(parseIsiKeItems(m.keterangan || m.isi || m.deskripsi || m.content || ''))
+    setEditDue(m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date || '')
+    setEditIngatkan(!!m.ingatkan)
+    setEditIngatkanHari(Number(m.ingatkan_hari ?? m.remind_days ?? 3) || 3)
   }
   function ubahEditItem(idx, key, val) {
     setEditItems(prev => prev.map((it, i) => {
@@ -154,36 +189,28 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (bersih.length === 0) return alert('Isi minimal 1 barang')
     const keterangan = bersih.map(it => it.nominal > 0 ? `${it.nama} | ${it.nominal.toLocaleString('id-ID')}` : it.nama).join('\n')
     const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
-    const { error } = await supabase.from('memos').update({ judul: editJudul.trim(), keterangan, jumlah }).eq('id', selectedMemo.id).eq('toko_id', tokoIdNum)
+    const { error } = await supabase.from('memos').update({ judul: editJudul.trim(), keterangan, jumlah, jatuh_tempo: editDue || null, ingatkan: editIngatkan, ingatkan_hari: Number(editIngatkanHari) || 3 }).eq('id', selectedMemo.id).eq('toko_id', tokoIdNum)
     if (error) return alert(error.message)
-    setSelectedMemo(null)
-    load()
+    setSelectedMemo(null); load()
   }
   async function hapusMemo() {
     if (!confirm(`Yakin hapus memo "${editJudul}"?`)) return
     const { error } = await supabase.from('memos').delete().eq('id', selectedMemo.id).eq('toko_id', tokoIdNum)
     if (error) return alert(error.message)
-    setSelectedMemo(null)
-    load()
+    setSelectedMemo(null); load()
   }
 
   async function bukaHistori(akun) {
-    setSelectedAkun(akun)
-    setFilterHistori('semua')
-    setLoadingHistori(true)
+    setSelectedAkun(akun); setFilterHistori('semua'); setLoadingHistori(true)
     const { data } = await supabase.from('transaksis').select('*').eq('akun_id', akun.id).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
-    setHistori(data || [])
-    setLoadingHistori(false)
+    setHistori(data || []); setLoadingHistori(false)
   }
   async function bukaHistoriSemua() {
-    setSelectedAkun('semua')
-    setFilterHistori('semua')
-    setLoadingHistori(true)
+    setSelectedAkun('semua'); setFilterHistori('semua'); setLoadingHistori(true)
     const akunIds = akuns.map(a => a.id)
     if (akunIds.length === 0) { setHistori([]); setLoadingHistori(false); return }
     const { data } = await supabase.from('transaksis').select('*').in('akun_id', akunIds).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
-    setHistori(data || [])
-    setLoadingHistori(false)
+    setHistori(data || []); setLoadingHistori(false)
   }
   async function gantiHistoriAkun(val) {
     if (val === 'semua') { bukaHistoriSemua(); return }
@@ -192,7 +219,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   }
 
   function fmt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
-  function fmtTgl(s) { if (!s) return '-'; return new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
   function fmtTglJam(s) { if (!s) return '-'; return new Date(s).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
   function namaAkun(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? a.nama : '-' }
 
@@ -313,11 +339,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
         <button onClick={() => onMenu && onMenu('transaksi')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Transaksi</button>
-        {/* TOMBOL BIRU MEMO DI DASHBOARD - LANGSUNG TAMBAH MEMO, NGGAK PINDAH KE MENU LIST */}
         <button onClick={bukaTambahMemo} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
       </div>
 
-      {/* FORM TAMBAH MEMO - MUNCUL DI DASHBOARD PAS TOMBOL BIRU MEMO DIPENCET */}
       {showTambahMemo && (
         <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -326,7 +350,19 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </div>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
           <input autoFocus value={tambahJudul} onChange={e => setTambahJudul(e.target.value)} placeholder="Judul memo baru" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Isi Memo - per barang ada nominal-nya</label>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Tanggal Jatuh Tempo</label>
+          <input type="date" value={tambahDue} onChange={e => setTambahDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 'bold', cursor: 'pointer', marginBottom: 4 }}>
+            <input type="checkbox" checked={tambahIngatkan} onChange={e => setTambahIngatkan(e.target.checked)} style={{ width: 18, height: 18 }} /> Diingatkan sebelum jatuh tempo
+          </label>
+          {tambahIngatkan && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 13 }}>Ingatkan</span>
+              <input type="number" min="1" max="365" value={tambahIngatkanHari} onChange={e => setTambahIngatkanHari(e.target.value)} style={{ width: 64, padding: 8, borderRadius: 6, border: '1px solid #ddd', textAlign: 'center', fontWeight: 'bold' }} />
+              <span style={{ fontSize: 13 }}>hari sebelum jatuh tempo</span>
+            </div>
+          )}
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya</label>
           <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
             <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 32 }}></div>
           </div>
@@ -348,7 +384,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       )}
 
-      {/* FORM EDIT MEMO - MUNCUL PAS KLIK SALAH SATU DI DAFTAR MEMO */}
       {selectedMemo && (
         <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -357,7 +392,19 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </div>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
           <input value={editJudul} onChange={e => setEditJudul(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Isi Memo - per barang ada nominal-nya</label>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Tanggal Jatuh Tempo</label>
+          <input type="date" value={editDue} onChange={e => setEditDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 'bold', cursor: 'pointer', marginBottom: 4 }}>
+            <input type="checkbox" checked={editIngatkan} onChange={e => setEditIngatkan(e.target.checked)} style={{ width: 18, height: 18 }} /> Diingatkan sebelum jatuh tempo
+          </label>
+          {editIngatkan && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 13 }}>Ingatkan</span>
+              <input type="number" min="1" max="365" value={editIngatkanHari} onChange={e => setEditIngatkanHari(e.target.value)} style={{ width: 64, padding: 8, borderRadius: 6, border: '1px solid #ddd', textAlign: 'center', fontWeight: 'bold' }} />
+              <span style={{ fontSize: 13 }}>hari sebelum jatuh tempo</span>
+            </div>
+          )}
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya</label>
           <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
             <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 32 }}></div>
           </div>
@@ -386,12 +433,22 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>Nominal</div>
         </div>
         {memos.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada memo untuk toko ini.</div>}
-        {memos.map((m, i) => (
-          <div key={m.id} onClick={() => bukaEditMemo(m)} style={{ display: 'flex', background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
-            <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold' }}>{m.judul || m.title || m.nama || '-'} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
-            <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold' }}>{nilai(m) > 0 ? fmt(nilai(m)) : '-'}</div>
-          </div>
-        ))}
+        {memos.map((m, i) => {
+          const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
+          const merah = isMerah(m)
+          const sisa = sisaHari(m)
+          const lines = isiList(m)
+          return (
+            <div key={m.id} onClick={() => bukaEditMemo(m)} style={{ display: 'flex', background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
+              <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', minWidth: 0 }}>
+                <div style={{ fontWeight: 'bold' }}>{m.judul || m.title || m.nama || '-'} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
+                {lines.map((line, idx) => <div key={idx} style={{ fontSize: 12, color: '#333' }}>• {labelItem(line)}</div>)}
+                {due && <div style={{ fontSize: 12, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 2 }}>📅 Jatuh tempo: {fmtTgl(due)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}{m.ingatkan ? ` • Ingatkan ${Number(m.ingatkan_hari ?? 3)} hari sebelumnya` : ''}</div>}
+              </div>
+              <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold' }}>{nilai(m) > 0 ? fmt(nilai(m)) : '-'}</div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )
