@@ -103,7 +103,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
   const editTotal = editItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
   const tambahTotal = tambahItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
-  // INFO DI ATAS DAFTAR AKUN
+  // INFO DI ATAS DAFTAR AKUN - URUTAN BARU: NAMA TOKO -> NAMA USER -> TANGGAL, LEBIH GEDE
   const namaUser = user?.nama || user?.username || user?.name || user?.email || '-'
   const namaToko = toko?.nama || toko?.nama_toko || toko?.name || '-'
   const hariTanggal = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -360,11 +360,11 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* INFO DI ATAS DAFTAR AKUN - PINDAHAN DARI HEADER ATAS */}
-      <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #000', padding: '10px 12px', marginBottom: 12 }}>
-        <div style={{ fontSize: 15, fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{namaUser}</div>
-        <div style={{ fontSize: 13, fontWeight: 'bold' }}>{namaToko}</div>
-        <div style={{ fontSize: 12, color: '#666' }}>{hariTanggal}</div>
+      {/* INFO DI ATAS DAFTAR AKUN - URUTAN BARU: TOKO -> USER -> TANGGAL, LEBIH GEDE */}
+      <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #000', padding: '12px 14px', marginBottom: 12 }}>
+        <div style={{ fontSize: 19, fontWeight: '900', color: '#000', textTransform: 'uppercase', lineHeight: 1.2 }}>{namaToko}</div>
+        <div style={{ fontSize: 16, fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase', marginTop: 4 }}>{namaUser}</div>
+        <div style={{ fontSize: 15, fontWeight: 'bold', color: '#333', marginTop: 4 }}>{hariTanggal}</div>
       </div>
 
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
@@ -504,7 +504,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0, alignItems: 'center' }}>
                   <span style={{ fontSize: 11, color: '#888' }}>⋮⋮</span>
-                  {/* CUMA PANAH KE ATAS TEBAL, NGGAK ADA KATA "UTAMA" / "PRIORITAS" LAGI */}
                   {i !== 0 && <button onClick={e => { e.stopPropagation(); jadikanPertama(m) }} title="Jadikan pertama" style={{ width: 36, height: 36, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer' }}>↑</button>}
                   {i === 0 && <span title="Sudah paling atas" style={{ width: 36, height: 36, borderRadius: 8, background: '#e5e7eb', color: '#9ca3af', fontSize: 22, fontWeight: '900', lineHeight: '36px', textAlign: 'center' }}>↑</span>}
                 </div>
