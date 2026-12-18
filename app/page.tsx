@@ -7,6 +7,7 @@ import Transaksi from '../src/screens/Transaksi'
 import Akun from '../src/screens/Akun'
 import Kategori from '../src/screens/Kategori'
 import KelolaToko from '../src/screens/KelolaToko'
+import KelolaUser from '../src/screens/KelolaUser'
 import Login from '../src/screens/Login'
 
 export default function Home() {
@@ -20,7 +21,6 @@ export default function Home() {
   const [showCalendar, setShowCalendar] = useState(false)
   const [showCalc, setShowCalc] = useState(false)
   const [showToko, setShowToko] = useState(false)
-  // BUAT PAKSA DASHBOARD RELOAD PAS ICON 🏠 DIPENCET
   const [dashboardKey, setDashboardKey] = useState(0)
   const [branding, setBranding] = useState({ logo: '🏪', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
   const [editLogo, setEditLogo] = useState('🏪')
@@ -44,7 +44,6 @@ export default function Home() {
         setBranding(b)
         setEditLogo(b.logo || '🏪'); setEditJudul(b.judul || 'Keuangan Toko'); setEditKet(b.keterangan || '')
       }
-      // LOAD TOKO TERAKHIR YANG DIPILIH, BIAR NGGAK BALIK KE DEFAULT
       const savedToko = localStorage.getItem('toko_terpilih')
       if (savedToko) setTokoId(savedToko)
     } catch {}
@@ -89,7 +88,6 @@ export default function Home() {
     const { data } = await supabase.from('tokos').select('*').order('nama', { ascending: true })
     const list = data || []
     setTokos(list)
-    // JANGAN SET KE TOKO PERTAMA KALAU UDAH ADA TOKO TERSIMPAN
     try {
       const savedToko = localStorage.getItem('toko_terpilih')
       if (savedToko && list.some((t: any) => String(t.id) === String(savedToko))) {
@@ -104,7 +102,6 @@ export default function Home() {
     setLoadingUser(false)
   }
 
-  // PILIH TOKO - LANGSUNG DISIMPEN BIAR NGGAK BALIK KE DEFAULT PAS REFRESH
   function pilihToko(id: any) {
     setTokoId(id)
     try { localStorage.setItem('toko_terpilih', String(id)) } catch {}
@@ -127,12 +124,10 @@ export default function Home() {
     setShowCalendar(false)
     setShowCalc(false)
     setShowToko(false)
-    // KALAU KE DASHBOARD, PAKSA RELOAD BIAR KERASA DIPENCET
     if (next === 'dashboard') setDashboardKey(k => k + 1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // ICON 🏠 DI HEADER - DIPENCET SELALU BALIK KE DASHBOARD + RELOAD + SCROLL KE ATAS
   function klikHome() {
     setMenu('dashboard')
     setShowSidebar(false)
@@ -217,7 +212,6 @@ export default function Home() {
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
-          {/* ICON DASHBOARD / HOME - SEKARANG DIPENCET PASTI JALAN */}
           <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
@@ -351,6 +345,8 @@ export default function Home() {
               <button onClick={() => pindahMenu('kategori')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kategori' ? '#2563eb' : '#f3f4f6', color: menu === 'kategori' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📂 Kategori</button>
               <button onClick={() => pindahMenu('laporan')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'laporan' ? '#2563eb' : '#f3f4f6', color: menu === 'laporan' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📊 Laporan</button>
               <button onClick={() => pindahMenu('toko')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'toko' ? '#2563eb' : '#f3f4f6', color: menu === 'toko' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏪 Toko</button>
+              {/* KELOLA USER - BARU DITAMBAHIN, TADINYA KELEWAT */}
+              <button onClick={() => pindahMenu('kelolauser')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kelolauser' ? '#2563eb' : '#f3f4f6', color: menu === 'kelolauser' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>👥 Kelola User</button>
               <button onClick={logout} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer', marginTop: 16 }}>🚪 Logout</button>
             </div>
           </div>
@@ -364,6 +360,7 @@ export default function Home() {
       {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'laporan' && <LaporanInline tokoId={tokoId} toko={toko} />}
       {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} />}
+      {menu === 'kelolauser' && <KelolaUser user={user} tokoId={tokoId} toko={toko} />}
 
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
         <button onClick={() => pindahMenu('dashboard')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'dashboard' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏠<br />Dashboard</button>
