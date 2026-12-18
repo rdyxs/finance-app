@@ -22,11 +22,11 @@ export default function Home() {
   const [showCalc, setShowCalc] = useState(false)
   const [showToko, setShowToko] = useState(false)
   const [dashboardKey, setDashboardKey] = useState(0)
-  const [branding, setBranding] = useState({ logo: '🏪', logoImg: '', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
+  const [branding, setBranding] = useState({ logo: '🏪', logoImg: '', judul: 'APK KUG', keterangan: 'Kelola keuangan dengan gampang' })
   const [editLogo, setEditLogo] = useState('🏪')
   const [editLogoImg, setEditLogoImg] = useState('')
-  const [editJudul, setEditJudul] = useState('Keuangan Toko')
-  const [editKet, setEditKet] = useState('Kelola keuangan toko dengan mudah')
+  const [editJudul, setEditJudul] = useState('APK KUG')
+  const [editKet, setEditKet] = useState('Kelola keuangan dengan gampang')
   const fileLogoRef = useRef<any>(null)
   const [calBulan, setCalBulan] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [calTanggal, setCalTanggal] = useState(() => new Date().toISOString().slice(0, 10))
@@ -43,9 +43,9 @@ export default function Home() {
       const saved = localStorage.getItem('app_branding')
       if (saved) {
         const b = JSON.parse(saved)
-        const merged = { logo: '🏪', logoImg: '', judul: 'Keuangan Toko', keterangan: '', ...b }
+        const merged = { logo: '🏪', logoImg: '', judul: 'APK KUG', keterangan: '', ...b }
         setBranding(merged)
-        setEditLogo(merged.logo || '🏪'); setEditLogoImg(merged.logoImg || ''); setEditJudul(merged.judul || 'Keuangan Toko'); setEditKet(merged.keterangan || '')
+        setEditLogo(merged.logo || '🏪'); setEditLogoImg(merged.logoImg || ''); setEditJudul(merged.judul || 'APK KUG'); setEditKet(merged.keterangan || '')
       }
       const savedToko = localStorage.getItem('toko_terpilih')
       if (savedToko) setTokoId(savedToko)
@@ -53,11 +53,13 @@ export default function Home() {
     cekUser()
   }, [])
 
-  // ===== JUDUL + GAMBAR LOGO LANGSUNG DI SUDUT KIRI ATAS (TAB BROWSER) =====
+  // ===== JUDUL + LOGO DI SUDUT KIRI ATAS TAB BROWSER - DIPAKSA TIAP BRANDING BERUBAH =====
   useEffect(() => {
-    // 1. JUDUL TAB = JUDUL YANG BOSS SIMPAN
-    document.title = branding.judul || 'Keuangan Toko'
-    // 2. FAVICON (GAMBAR KECIL DI TAB) = GAMBAR LOGO YANG BOSS UPLOAD
+    const judul = branding.judul || 'APK KUG'
+    document.title = judul
+    // PAKSA LAGI SETELAH 100ms & 500ms, BIAR NGGAK KETIMPA LAGI SAMA LAYOUT
+    const t1 = setTimeout(() => { document.title = judul }, 100)
+    const t2 = setTimeout(() => { document.title = judul }, 500)
     let link = document.querySelector("link[rel~='icon']") as any
     if (!link) {
       link = document.createElement('link')
@@ -65,10 +67,8 @@ export default function Home() {
       document.head.appendChild(link)
     }
     if (branding.logoImg) {
-      // KALAU LOGO GAMBAR, LANGSUNG PAKE GAMBAR ITU
       link.href = branding.logoImg
     } else {
-      // KALAU LOGO EMOJI, DIGAMBAR KE CANVAS JADI FAVICON
       const canvas = document.createElement('canvas')
       canvas.width = 64; canvas.height = 64
       const ctx = canvas.getContext('2d')
@@ -79,6 +79,7 @@ export default function Home() {
       }
       link.href = canvas.toDataURL('image/png')
     }
+    return () => { clearTimeout(t1); clearTimeout(t2) }
   }, [branding])
 
   useEffect(() => { if (tokoId) loadMemoDue() }, [tokoId])
@@ -213,9 +214,11 @@ export default function Home() {
   }
 
   function simpanBranding() {
-    const b = { logo: editLogo.trim() || '🏪', logoImg: editLogoImg || '', judul: editJudul.trim() || 'Keuangan Toko', keterangan: editKet.trim() }
+    const b = { logo: editLogo.trim() || '🏪', logoImg: editLogoImg || '', judul: editJudul.trim() || 'APK KUG', keterangan: editKet.trim() }
     setBranding(b)
     try { localStorage.setItem('app_branding', JSON.stringify(b)) } catch {}
+    // LANGSUNG PAKSA TAB KEGANTI SAAT ITU JUGA, NGGAK NUNGGU useEffect
+    document.title = b.judul
     alert('Tampilan login disimpan!')
     setShowProfile(false)
   }
@@ -284,11 +287,14 @@ export default function Home() {
 
   if (!user) {
     return (
-      <div style={{ maxWidth: 360, margin: '40px auto', padding: 16, textAlign: 'center' }}>
-        <TampilLogo size={72} />
-        <h2 style={{ color: '#2563eb', margin: '8px 0 4px', textTransform: 'uppercase' }}>{branding.judul}</h2>
-        <p style={{ color: '#666', fontSize: 13, margin: '0 0 16px' }}>{branding.keterangan}</p>
-        <Login onLogin={handleLoginSuccess} onLoginSuccess={handleLoginSuccess} />
+      // LOGIN - LOGO & FORM DIRAPETIN, 1 BLOK DITENGAH, NGGAK BERJAUHAN
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: '#f3f4f6' }}>
+        <div style={{ width: '100%', maxWidth: 360, textAlign: 'center' }}>
+          <TampilLogo size={72} />
+          <h2 style={{ color: '#2563eb', margin: '8px 0 2px', textTransform: 'uppercase', lineHeight: 1.1 }}>{branding.judul}</h2>
+          <p style={{ color: '#666', fontSize: 13, margin: '0 0 12px' }}>{branding.keterangan}</p>
+          <Login onLogin={handleLoginSuccess} onLoginSuccess={handleLoginSuccess} />
+        </div>
       </div>
     )
   }
@@ -300,7 +306,7 @@ export default function Home() {
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
           <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
           <button onClick={klikTambahHeader} title="Tambah Transaksi" style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>+</button>
-          {/* LOGO + JUDUL DI SUDUT KIRI ATAS HEADER APP */}
+          {/* LOGO + JUDUL DI SUDUT KIRI ATAS HEADER APP - KLIK BALIK KE DASHBOARD */}
           <div onClick={klikHome} title="Ke Dashboard" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', marginLeft: 2 }}>
             {branding.logoImg
               ? <img src={branding.logoImg} alt="Logo" style={{ width: 32, height: 32, objectFit: 'contain', borderRadius: 6 }} />
@@ -359,9 +365,9 @@ export default function Home() {
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 8 }}>Logo (emoji / huruf)</label>
             <input value={editLogo} onChange={e => setEditLogo(e.target.value)} placeholder="🏪" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 16, textAlign: 'center' }} />
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Judul Logo</label>
-            <input value={editJudul} onChange={e => setEditJudul(e.target.value)} placeholder="Keuangan Toko" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
+            <input value={editJudul} onChange={e => setEditJudul(e.target.value)} placeholder="APK KUG" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Keterangan di bawahnya</label>
-            <textarea value={editKet} onChange={e => setEditKet(e.target.value)} placeholder="Kelola keuangan toko dengan mudah" rows={2} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
+            <textarea value={editKet} onChange={e => setEditKet(e.target.value)} placeholder="Kelola keuangan dengan gampang" rows={2} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
             <div style={{ background: '#f3f4f6', borderRadius: 8, padding: 10, textAlign: 'center', marginTop: 8 }}>
               <TampilLogoEdit size={48} />
               <div style={{ fontWeight: 'bold', textTransform: 'uppercase', color: '#2563eb' }}>{editJudul}</div>
