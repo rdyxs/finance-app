@@ -76,6 +76,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [kategoris, setKategoris] = useState({})
   const [loadingHistori, setLoadingHistori] = useState(false)
   const [filterHistori, setFilterHistori] = useState('semua')
+  const [showMenuTransaksi, setShowMenuTransaksi] = useState(false)
   const [memos, setMemos] = useState([])
   const [selectedMemo, setSelectedMemo] = useState(null)
   const [editJudul, setEditJudul] = useState('')
@@ -106,6 +107,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const namaUser = user?.nama || user?.username || user?.name || user?.email || '-'
   const namaToko = toko?.nama || toko?.nama_toko || toko?.name || '-'
   const hariTanggal = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const labelFilterHistori = filterHistori === 'masuk' ? 'Masuk' : filterHistori === 'keluar' ? 'Keluar' : filterHistori === 'pindah' ? 'Pindah Dana' : 'Semua'
 
   useEffect(() => {
     if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setShowTambahMemo(false); setLoading(false); return }
@@ -242,12 +244,12 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   }
 
   async function bukaHistori(akun) {
-    setSelectedAkun(akun); setFilterHistori('semua'); setLoadingHistori(true)
+    setSelectedAkun(akun); setFilterHistori('semua'); setShowMenuTransaksi(false); setLoadingHistori(true)
     const { data } = await supabase.from('transaksis').select('*').eq('akun_id', akun.id).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
     setHistori(data || []); setLoadingHistori(false)
   }
   async function bukaHistoriSemua() {
-    setSelectedAkun('semua'); setFilterHistori('semua'); setLoadingHistori(true)
+    setSelectedAkun('semua'); setFilterHistori('semua'); setShowMenuTransaksi(false); setLoadingHistori(true)
     const akunIds = akuns.map(a => a.id)
     if (akunIds.length === 0) { setHistori([]); setLoadingHistori(false); return }
     const { data } = await supabase.from('transaksis').select('*').in('akun_id', akunIds).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
@@ -257,6 +259,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (val === 'semua') { bukaHistoriSemua(); return }
     const akun = akuns.find(a => String(a.id) === String(val))
     if (akun) bukaHistori(akun)
+  }
+  function pilihFilterHistori(v) {
+    setFilterHistori(v)
+    setShowMenuTransaksi(false)
   }
 
   function fmt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
@@ -278,8 +284,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (filterHistori === 'pindah') return isPindah(t)
     return true
   })
-  const jumlahMasukHistori = historiFilter.filter(t => String(t.jenis).toLowerCase() === 'masuk').reduce((s, t) => s + nilai(t), 0)
-  const jumlahKeluarHistori = historiFilter.filter(t => String(t.jenis).toLowerCase() === 'keluar').reduce((s, t) => s + nilai(t), 0)
   const saldoAkhirHistori = isSemua ? totalSaldo : (selectedAkun ? (Number(saldoPerAkun[selectedAkun.id]) || 0) : 0)
   let saldoJalan = saldoAwalHistori
   const historiDenganSaldo = historiFilter.map(t => {
@@ -294,43 +298,50 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
-        {/* TANGGAL DULU - HISTORI AKUN SUDAH DIPINDAH KE BAWAH */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
           <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label><input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
           <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
           <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label><input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-          <button onClick={() => setFilterHistori('semua')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'semua' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'semua' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Semua</button>
-          <button onClick={() => setFilterHistori('masuk')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'masuk' ? '#16a34a' : '#e5e7eb', color: filterHistori === 'masuk' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Masuk</button>
-          <button onClick={() => setFilterHistori('keluar')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'keluar' ? '#dc2626' : '#e5e7eb', color: filterHistori === 'keluar' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Keluar</button>
-          <button onClick={() => setFilterHistori('pindah')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'pindah' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Pindah Dana</button>
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 140, background: '#dcfce7', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#166534' }}>Jumlah Masuk</div><b style={{ color: '#166534' }}>{fmt(jumlahMasukHistori)}</b></div>
-          <div style={{ flex: 1, minWidth: 140, background: '#fee2e2', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#991b1b' }}>Jumlah Keluar</div><b style={{ color: '#991b1b' }}>{fmt(jumlahKeluarHistori)}</b></div>
-          <div style={{ flex: 1, minWidth: 140, background: '#fef9c3', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#854d0e' }}>Saldo Akhir</div><b style={{ color: '#854d0e' }}>{fmt(saldoAkhirHistori)}</b></div>
+
+          {/* MENU TRANSAKSI - PENGGANTI BARIS Semua / Masuk / Keluar / Pindah Dana */}
+          <div style={{ position: 'relative' }}>
+            <button onClick={() => setShowMenuTransaksi(!showMenuTransaksi)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #2563eb', background: filterHistori === 'semua' ? '#2563eb' : '#eef2ff', color: filterHistori === 'semua' ? '#fff' : '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>
+              Transaksi{filterHistori !== 'semua' ? ` : ${labelFilterHistori}` : ''} ▼
+            </button>
+            {showMenuTransaksi && (
+              <>
+                <div onClick={() => setShowMenuTransaksi(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+                <div style={{ position: 'absolute', top: 40, left: 0, width: 180, background: '#fff', borderRadius: 10, padding: 6, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #eee', zIndex: 50 }}>
+                  <button onClick={() => pilihFilterHistori('semua')} style={{ width: '100%', padding: '10px 8px', borderRadius: 8, border: 'none', background: filterHistori === 'semua' ? '#eef2ff' : '#fff', color: filterHistori === 'semua' ? '#2563eb' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>Semua</button>
+                  <button onClick={() => pilihFilterHistori('masuk')} style={{ width: '100%', padding: '10px 8px', borderRadius: 8, border: 'none', background: filterHistori === 'masuk' ? '#dcfce7' : '#fff', color: filterHistori === 'masuk' ? '#166534' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>Masuk</button>
+                  <button onClick={() => pilihFilterHistori('keluar')} style={{ width: '100%', padding: '10px 8px', borderRadius: 8, border: 'none', background: filterHistori === 'keluar' ? '#fee2e2' : '#fff', color: filterHistori === 'keluar' ? '#991b1b' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>Keluar</button>
+                  <button onClick={() => pilihFilterHistori('pindah')} style={{ width: '100%', padding: '10px 8px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#dbeafe' : '#fff', color: filterHistori === 'pindah' ? '#1d4ed8' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>Pindah Dana</button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
-        {/* HISTORI AKUN - DIPINDAH KE BAWAH JUMLAH MASUK / KELUAR / SALDO AKHIR */}
+        {/* HISTORI AKUN - TETEP DI BAWAH (SESUAI PERMINTAAN SEBELUMNYA) */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
           <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
           <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
             <option value="semua">Semua Akun</option>
             {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
           </select>
+          <span style={{ fontSize: 12, color: '#888' }}>{historiDenganSaldo.length} transaksi{filterHistori !== 'semua' ? ` • ${labelFilterHistori}` : ''}</span>
         </div>
 
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
             <thead><tr style={{ background: '#ffff00' }}>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal</th>
-              {/* KOLOM AKUN SELALU MUNCUL - MAU PILIH AKUN APAPUN */}
-              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Akun</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Masuk</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Keluar</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Saldo</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Keterangan</th>
+              {/* KOLOM AKUN PINDAH KE SETELAH KETERANGAN */}
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Akun</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Kategori</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal Dibuat</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User</th>
@@ -343,12 +354,12 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                 return (
                   <tr key={t.id} style={{ background: i % 2 === 0 ? '#fff' : '#d9eefb' }}>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{fmtTgl(t.tanggal ?? t.tgl ?? t.created_at)}</td>
-                    {/* KOLOM AKUN SELALU MUNCUL - MAU PILIH AKUN APAPUN */}
-                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{namaAkun(t.akun_id)}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.masuk ? fmt(t.masuk) : '-'}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.keluar ? fmt(t.keluar) : '-'}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold' }}>{fmt(t.saldoJalan)}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd' }}>{String(t.keterangan || '-').replace('[Pindah Dana] ', '')}</td>
+                    {/* KOLOM AKUN PINDAH KE SETELAH KETERANGAN */}
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{namaAkun(t.akun_id)}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd' }}>{kat}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{fmtTglJam(t.updated_at || t.created_at)}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{t.updated_by || t.updated_user || t.created_by || '-'}</td>
