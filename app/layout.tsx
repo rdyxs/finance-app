@@ -1,13 +1,18 @@
+import type { Metadata } from 'next'
 import './globals.css'
 
-// JUDUL DI SINI CUMA JUDUL AWAL AJA - NANTI DITIMPA SAMA JUDUL DARI PROFILE (page.tsx)
-// Jangan dikunci judulnya di sini dengan cara lain, biar tab bisa keganti pas Boss Simpan
-export const metadata = {
+export const metadata: Metadata = {
   title: 'APK KUG',
   description: 'Kelola keuangan dengan gampang',
+  // MATIIN ICON BAWAAN NEXT.JS - BIAR FAVICON DIATUR DARI page.tsx AJA, BUKAN DARI app/icon.png
+  icons: null,
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
   return (
     <html lang="id">
       <body style={{ margin: 0, padding: 0 }}>{children}</body>
