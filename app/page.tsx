@@ -6,9 +6,9 @@ import Memo from '../src/screens/Memo'
 import Transaksi from '../src/screens/Transaksi'
 import Akun from '../src/screens/Akun'
 import Kategori from '../src/screens/Kategori'
-import Laporan from '../src/screens/Laporan'
-// ❌ HAPUS INI, KARENA FILE-NYA NGGAK ADA:
-// import Toko from '../src/screens/Toko'
+import KelolaToko from '../src/screens/KelolaToko'
+// ❌ HAPUS: import Laporan from '../src/screens/Laporan' -> FILE-NYA NGGAK ADA
+// ❌ HAPUS: import Toko from '../src/screens/Toko' -> NAMANYA KELOLATOKO
 
 export default function Home() {
   const [user, setUser] = useState<any>(null)
@@ -112,8 +112,8 @@ export default function Home() {
       {menu === 'memo' && <Memo user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'laporan' && <Laporan user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'toko' && <TokoInline tokos={tokos} tokoId={tokoId} onPilihToko={setTokoId} onReload={loadTokos} />}
+      {menu === 'laporan' && <LaporanInline tokoId={tokoId} toko={toko} />}
+      {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={setTokoId} />}
 
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
         <button onClick={() => pindahMenu('dashboard')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'dashboard' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏠<br />Dashboard</button>
@@ -126,40 +126,48 @@ export default function Home() {
   )
 }
 
-// TOKO INLINE - BIAR NGGAK BUTUH FILE src/screens/Toko LAGI
-function TokoInline({ tokos, tokoId, onPilihToko, onReload }: any) {
-  const [namaBaru, setNamaBaru] = useState('')
+// LAPORAN INLINE - KARENA FILE Laporan.jsx NGGAK ADA DI src/screens/
+function LaporanInline({ tokoId, toko }: any) {
+  const [trx, setTrx] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const tokoIdNum = tokoId ? Number(tokoId) : null
 
-  async function tambahToko() {
-    if (!namaBaru.trim()) return alert('Isi nama toko dulu')
-    const { error } = await supabase.from('tokos').insert([{ nama: namaBaru.trim() }])
-    if (error) return alert(error.message)
-    setNamaBaru('')
-    onReload()
-  }
+  useEffect(() => {
+    async function load() {
+      if (!tokoIdNum) { setTrx([]); setLoading(false); return }
+      setLoading(true)
+      const { data: akuns } = await supabase.from('akuns').select('id').eq('toko_id', tokoIdNum)
+      const ids = (akuns || []).map((a: any) => a.id)
+      if (ids.length === 0) { setTrx([]); setLoading(false); return }
+      const { data } = await supabase.from('transaksis').select('*').in('akun_id', ids).order('tanggal', { ascending: false })
+      setTrx(data || [])
+      setLoading(false)
+    }
+    load()
+  }, [tokoId])
 
-  async function hapusToko(id: any, nama: string) {
-    if (!confirm(`Yakin hapus toko "${nama}"?`)) return
-    const { error } = await supabase.from('tokos').delete().eq('id', id)
-    if (error) return alert(error.message)
-    onReload()
-  }
+  function nilai(t: any) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
+  const masuk = trx.filter(t => String(t.jenis).toLowerCase() === 'masuk').reduce((s, t) => s + nilai(t), 0)
+  const keluar = trx.filter(t => String(t.jenis).toLowerCase() === 'keluar').reduce((s, t) => s + nilai(t), 0)
+  const fmt = (n: number) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      <b style={{ color: '#2563eb', fontSize: 16 }}>Toko</b>
+      <b style={{ color: '#2563eb', fontSize: 16 }}>Laporan {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <input value={namaBaru} onChange={e => setNamaBaru(e.target.value)} placeholder="Nama toko baru" style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', fontSize: 14 }} />
-        <button onClick={tambahToko} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah</button>
+        <div style={{ flex: 1, background: '#dcfce7', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Total Masuk</div><b>Rp {fmt(masuk)}</b></div>
+        <div style={{ flex: 1, background: '#fee2e2', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Total Keluar</div><b>Rp {fmt(keluar)}</b></div>
+        <div style={{ flex: 1, background: '#fef9c3', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Selisih</div><b>Rp {fmt(masuk - keluar)}</b></div>
       </div>
+      {loading && <div style={{ textAlign: 'center', color: '#888', marginTop: 12 }}>Loading...</div>}
+      {!loading && trx.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10, marginTop: 12 }}>Belum ada transaksi.</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-        {tokos.map((t: any) => (
-          <div key={t.id} onClick={() => onPilihToko(t.id)} style={{ background: String(tokoId) === String(t.id) ? '#bfdbfe' : '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
-            <b style={{ color: '#2563eb', textTransform: 'uppercase' }}>{t.nama || t.nama_toko || t.name}</b>
-            <button onClick={e => { e.stopPropagation(); hapusToko(t.id, t.nama || t.nama_toko || t.name) }} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
+        {trx.map((t: any) => (
+          <div key={t.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between' }}>
+            <div><b>{t.keterangan || '-'}</b><div style={{ fontSize: 11, color: '#888' }}>{t.tanggal}</div></div>
+            <b style={{ color: String(t.jenis).toLowerCase() === 'masuk' ? '#16a34a' : '#dc2626' }}>{String(t.jenis).toLowerCase() === 'masuk' ? '+' : '-'} Rp {fmt(nilai(t))}</b>
           </div>
         ))}
-        {tokos.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20 }}>Belum ada toko.</div>}
       </div>
     </div>
   )
