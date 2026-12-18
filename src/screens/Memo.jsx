@@ -31,12 +31,11 @@ function parseIsiKeItems(raw) {
       const n = parseNominal(nom || '')
       return { nama: (nama || '').trim(), nominal: n ? fmtID(n) : '' }
     }
-    const m = line.match(/^(.*)\s+-\s+([0-9.,]+)\s*$/)
+    const m = line.match(/^(.*)\s+[:\-]\s+([0-9.,]+)\s*$/)
     if (m && parseNominal(m[2]) > 0) return { nama: m[1].trim(), nominal: fmtID(parseNominal(m[2])) }
     return { nama: line, nominal: '' }
   })
 }
-// TANGGAL MERAH KALAU UDAH MASUK MASA PENGINGAT ATAU UDAH LEWAT JATUH TEMPO
 function isMerah(m) {
   const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
   if (!due) return false
@@ -68,6 +67,10 @@ export default function Memo({ user, tokoId, toko }) {
   const [editId, setEditId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
+  // DRAG / GESER MEMO
+  const [dragId, setDragId] = useState(null)
+  const [dragOverId, setDragOverId] = useState(null)
+  const [pressTimer, setPressTimer] = useState(null)
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
   const total = items.reduce((s, it) => s + parseNominal(it.nominal), 0)
@@ -76,11 +79,12 @@ export default function Memo({ user, tokoId, toko }) {
     const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
     return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
   }
+  // ISI MEMO: "-" DIGANTI ":"
   function labelItem(line) {
     if (line.includes('|')) {
       const [nama, nom] = line.split('|')
       const n = parseNominal(nom || '')
-      return n > 0 ? `${(nama || '').trim()} - Rp ${fmt(n)}` : (nama || '').trim()
+      return n > 0 ? `${(nama || '').trim()} : Rp ${fmt(n)}` : (nama || '').trim()
     }
     return line
   }
@@ -88,11 +92,50 @@ export default function Memo({ user, tokoId, toko }) {
   async function load() {
     if (!tokoIdNum) { setList([]); setLoading(false); return }
     setLoading(true)
-    const { data, error } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
+    const { data, error } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('urutan', { ascending: true }).order('created_at', { ascending: false })
     if (error) { console.log(error); setList([]) } else { setList(data || []) }
     setLoading(false)
   }
   useEffect(() => { load() }, [tokoId])
+
+  // SIMPAN URUTAN MEMO KE DATABASE BIAR PRIORITAS NGGAK BALIK LAGI PAS REFRESH
+  async function simpanUrutan(arr) {
+    const updates = arr.map((m, idx) => supabase.from('memos').update({ urutan: idx + 1 }).eq('id', m.id))
+    await Promise.all(updates)
+  }
+  // JADIKAN PRIORITAS PERTAMA - BUAT HP, KALAU DRAG SUSAH TINGGAL PENCET INI
+  async function jadikanPertama(m) {
+    const arr = [m, ...list.filter(x => x.id !== m.id)]
+    setList(arr)
+    simpanUrutan(arr)
+  }
+  function mulaiDrag(id) { setDragId(id) }
+  function dragLewat(id, e) {
+    e.preventDefault()
+    if (dragId == null || dragId === id) return
+    setDragOverId(id)
+    setList(prev => {
+      const from = prev.findIndex(x => x.id === dragId)
+      const to = prev.findIndex(x => x.id === id)
+      if (from < 0 || to < 0) return prev
+      const arr = [...prev]
+      const [pindah] = arr.splice(from, 1)
+      arr.splice(to, 0, pindah)
+      return arr
+    })
+  }
+  function selesaiDrag() {
+    if (dragId != null) simpanUrutan(list)
+    setDragId(null); setDragOverId(null)
+  }
+  // TEKAN TAHAN DI HP -> LANGSUNG JADI PRIORITAS PERTAMA
+  function tekanTahanMulai(m) {
+    const t = setTimeout(() => { jadikanPertama(m) }, 500)
+    setPressTimer(t)
+  }
+  function tekanTahanSelesai() {
+    if (pressTimer) { clearTimeout(pressTimer); setPressTimer(null) }
+  }
 
   function bukaTambah() { setEditId(null); setJudul(''); setDue(''); setIngatkan(false); setIngatkanHari(3); setItems([{ nama: '', nominal: '' }]); setShowForm(true) }
   function bukaEdit(x) {
@@ -126,7 +169,7 @@ export default function Memo({ user, tokoId, toko }) {
       const { error } = await supabase.from('memos').update(payload).eq('id', editId).eq('toko_id', tokoIdNum)
       if (error) return alert(error.message)
     } else {
-      const { error } = await supabase.from('memos').insert([{ ...payload, toko_id: tokoIdNum }])
+      const { error } = await supabase.from('memos').insert([{ ...payload, toko_id: tokoIdNum, urutan: (list.length || 0) + 1 }])
       if (error) return alert(error.message)
     }
     tutupForm(); load()
@@ -182,37 +225,55 @@ export default function Memo({ user, tokoId, toko }) {
           </div>
         </div>
       )}
-      <b style={{ fontSize: 14 }}>Daftar Memo {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
-      <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {loading && <div style={{ textAlign: 'center', color: '#888' }}>Loading...</div>}
-        {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada memo untuk toko ini. Klik + Tambah Memo.</div>}
-        {list.map(x => {
+
+      {/* DAFTAR MEMO - JUDUL "DAFTAR MEMO" DIHAPUS, TIAP MEMO JADI KARTU SENDIRI, BISA DIGESER */}
+      {loading && <div style={{ textAlign: 'center', color: '#888' }}>Loading...</div>}
+      {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada memo untuk toko ini. Klik + Tambah Memo.</div>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {list.map((x, i) => {
           const judulMemo = x.judul || x.title || x.nama || '-'
           const lines = isiList(x)
           const dueX = x.jatuh_tempo || x.tanggal_jatuh_tempo || x.due_date
           const merah = isMerah(x)
           const sisa = sisaHari(x)
+          const isDrag = dragId === x.id
+          const isOver = dragOverId === x.id
           return (
-            <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0 }}>
-                {/* JUDUL: BIRU, TEBAL, KAPITAL SEMUA */}
-                <b style={{ fontSize: 14, color: '#2563eb', textTransform: 'uppercase' }}>{judulMemo}</b>
-                {lines.length > 0 && <div style={{ marginTop: 4 }}>{lines.map((line, idx) => <div key={idx} style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>• {labelItem(line)}</div>)}</div>}
-                {/* NOMINAL DI BAWAH ISI MEMO */}
-                {nilai(x) > 0 && <div style={{ fontSize: 13, fontWeight: 'bold', marginTop: 4 }}>Nominal: Rp {fmt(nilai(x))}</div>}
-                {dueX && <div style={{ fontSize: 12, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(dueX)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}{x.ingatkan ? ` • Ingatkan ${Number(x.ingatkan_hari ?? 3)} hari sebelumnya` : ''}</div>}
-                <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
-              </div>
-              <div style={{ flexShrink: 0, marginLeft: 8 }}>
-                <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                  <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
-                  <button onClick={() => hapus(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
+            <div key={x.id}
+              draggable
+              onDragStart={() => mulaiDrag(x.id)}
+              onDragOver={e => dragLewat(x.id, e)}
+              onDragEnd={selesaiDrag}
+              onTouchStart={() => tekanTahanMulai(x)}
+              onTouchEnd={tekanTahanSelesai}
+              onTouchMove={tekanTahanSelesai}
+              style={{ background: '#fff', padding: '12px', borderRadius: 10, border: isOver ? '2px dashed #2563eb' : '1px solid #ddd', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                <div style={{ minWidth: 0, flex: 1 }} onClick={() => bukaEdit(x)}>
+                  {/* JUDUL: BIRU, TEBAL, KAPITAL, TANPA ">" */}
+                  <b style={{ fontSize: 14, color: '#2563eb', textTransform: 'uppercase' }}>{judulMemo}</b>
+                  {lines.length > 0 && <div style={{ marginTop: 4 }}>{lines.map((line, idx) => <div key={idx} style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>• {labelItem(line)}</div>)}</div>}
+                  {/* NOMINAL DI BAWAH ISI MEMO */}
+                  {nilai(x) > 0 && <div style={{ fontSize: 13, fontWeight: 'bold', marginTop: 4 }}>Nominal: Rp {fmt(nilai(x))}</div>}
+                  {/* KATA "INGATKAN ..." DIHAPUS, TINGGAL JATUH TEMPO + SISA HARI */}
+                  {dueX && <div style={{ fontSize: 12, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(dueX)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}</div>}
+                  <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0, alignItems: 'flex-end' }}>
+                  <span style={{ fontSize: 11, color: '#888' }}>⋮⋮</span>
+                  {i !== 0 && <button onClick={e => { e.stopPropagation(); jadikanPertama(x) }} title="Jadikan prioritas pertama" style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#2563eb', color: '#fff', fontSize: 11, fontWeight: 'bold', cursor: 'pointer' }}>↑ Prioritas</button>}
+                  {i === 0 && <span style={{ padding: '4px 8px', borderRadius: 6, background: '#fef9c3', fontSize: 11, fontWeight: 'bold' }}>★ Utama</span>}
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 4 }}>
+                    <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
+                    <button onClick={() => hapus(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
+                  </div>
                 </div>
               </div>
             </div>
           )
         })}
       </div>
+      {list.length > 1 && <div style={{ fontSize: 11, color: '#888', textAlign: 'center', marginTop: 8 }}>Tekan tahan kartu memo lalu geser untuk ubah prioritas, atau pencet ↑ Prioritas untuk jadikan pertama.</div>}
     </div>
   )
 }
