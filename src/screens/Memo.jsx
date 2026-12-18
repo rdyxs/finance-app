@@ -36,6 +36,15 @@ function parseIsiKeItems(raw) {
     return { nama: line, nominal: '' }
   })
 }
+// PECAH ISI JADI 2 KOLOM: NAMA KIRI, NOMINAL KANAN - SEJAJAR SAMA TOTAL, TANPA Rp
+function pecahLine(line) {
+  if (line.includes('|')) {
+    const [nama, nom] = line.split('|')
+    const n = parseNominal(nom || '')
+    return { nama: (nama || '').trim(), nominal: n > 0 ? `${fmt(n)}` : '' }
+  }
+  return { nama: line, nominal: '' }
+}
 function isMerah(m) {
   const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
   if (!due) return false
@@ -78,14 +87,6 @@ export default function Memo({ user, tokoId, toko }) {
     const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
     return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
   }
-  function labelItem(line) {
-    if (line.includes('|')) {
-      const [nama, nom] = line.split('|')
-      const n = parseNominal(nom || '')
-      return n > 0 ? `${(nama || '').trim()} : Rp ${fmt(n)}` : (nama || '').trim()
-    }
-    return line
-  }
 
   async function load() {
     if (!tokoIdNum) { setList([]); setLoading(false); return }
@@ -102,17 +103,6 @@ export default function Memo({ user, tokoId, toko }) {
   }
   async function jadikanPertama(m) {
     const arr = [m, ...list.filter(x => x.id !== m.id)]
-    setList(arr)
-    simpanUrutan(arr)
-  }
-  // GESER NAIK / TURUN
-  function geserMemo(m, arah) {
-    const idx = list.findIndex(x => x.id === m.id)
-    const target = idx + arah
-    if (idx < 0 || target < 0 || target >= list.length) return
-    const arr = [...list]
-    const [pindah] = arr.splice(idx, 1)
-    arr.splice(target, 0, pindah)
     setList(arr)
     simpanUrutan(arr)
   }
@@ -223,7 +213,7 @@ export default function Memo({ user, tokoId, toko }) {
           ))}
           <button onClick={() => setItems(prev => [...prev, { nama: '', nominal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
-            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>Rp {fmt(total)}</b>
+            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>{fmt(total)}</b>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
@@ -243,8 +233,6 @@ export default function Memo({ user, tokoId, toko }) {
           const sisa = sisaHari(x)
           const isDrag = dragId === x.id
           const isOver = dragOverId === x.id
-          const isFirst = i === 0
-          const isLast = i === list.length - 1
           return (
             <div key={x.id}
               draggable
@@ -254,31 +242,39 @@ export default function Memo({ user, tokoId, toko }) {
               onTouchStart={() => tekanTahanMulai(x)}
               onTouchEnd={tekanTahanSelesai}
               onTouchMove={tekanTahanSelesai}
-              style={{ background: '#fff', padding: '12px', borderRadius: 10, border: isOver ? '2px dashed #2563eb' : '1px solid #ddd', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                <div style={{ minWidth: 0, flex: 1 }} onClick={() => bukaEdit(x)}>
-                  <b style={{ fontSize: 16, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{judulMemo}</b>
-                  {lines.length > 0 && <div style={{ marginTop: 4 }}>{lines.map((line, idx) => <div key={idx} style={{ fontSize: 15, lineHeight: 1.5, fontWeight: '500', color: '#111' }}>• {labelItem(line)}</div>)}</div>}
-                  {nilai(x) > 0 && <div style={{ fontSize: 15, fontWeight: 'bold', marginTop: 4 }}>Total: Rp {fmt(nilai(x))}</div>}
-                  {dueX && <div style={{ fontSize: 13, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(dueX)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}</div>}
-                  <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0, alignItems: 'center' }}>
-                  <span style={{ fontSize: 11, color: '#888' }}>⋮⋮</span>
-                  {/* TIAP MEMO ADA ↑ & ↓ */}
-                  <button onClick={e => { e.stopPropagation(); geserMemo(x, -1) }} disabled={isFirst} title="Geser naik" style={{ width: 36, height: 36, borderRadius: 8, border: 'none', background: isFirst ? '#e5e7eb' : '#2563eb', color: isFirst ? '#9ca3af' : '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: isFirst ? 'not-allowed' : 'pointer' }}>↑</button>
-                  <button onClick={e => { e.stopPropagation(); geserMemo(x, 1) }} disabled={isLast} title="Geser turun" style={{ width: 36, height: 36, borderRadius: 8, border: 'none', background: isLast ? '#e5e7eb' : '#2563eb', color: isLast ? '#9ca3af' : '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: isLast ? 'not-allowed' : 'pointer' }}>↓</button>
-                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 4 }}>
-                    <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
-                    <button onClick={() => hapus(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
+              style={{ background: '#fff', padding: '12px 14px', borderRadius: 10, border: isOver ? '2px dashed #2563eb' : '1px solid #ddd', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+              {/* TANPA PANAH ↑ ↓ LAGI - HEMAT BARIS, LEBIH RAPI */}
+              <div onClick={() => bukaEdit(x)}>
+                <b style={{ fontSize: 16, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{judulMemo}</b>
+                {lines.length > 0 && <div style={{ marginTop: 4 }}>
+                  {lines.map((line, idx) => {
+                    const p = pecahLine(line)
+                    return (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 15, lineHeight: 1.5, fontWeight: '600', color: '#111' }}>
+                        <span style={{ flex: 1, minWidth: 0 }}>• {p.nama}</span>
+                        {p.nominal && <span style={{ minWidth: 150, textAlign: 'right', whiteSpace: 'nowrap' }}>{p.nominal}</span>}
+                      </div>
+                    )
+                  })}
+                </div>}
+                {nilai(x) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 15, fontWeight: 'bold', marginTop: 4, borderTop: '1px dashed #ccc', paddingTop: 4 }}>
+                    <span style={{ flex: 1 }}>Total:</span>
+                    <span style={{ minWidth: 150, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(nilai(x))}</span>
                   </div>
-                </div>
+                )}
+                {dueX && <div style={{ fontSize: 13, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(dueX)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}</div>}
+                <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 8 }}>
+                <button onClick={() => bukaEdit(x)} style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer', fontWeight: 'bold' }}>Edit</button>
+                <button onClick={() => hapus(x)} style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer', fontWeight: 'bold' }}>Hapus</button>
               </div>
             </div>
           )
         })}
       </div>
-      {list.length > 1 && <div style={{ fontSize: 11, color: '#888', textAlign: 'center', marginTop: 8 }}>Tekan tahan kartu memo lalu geser, atau pencet ↑ untuk naik / ↓ untuk turun.</div>}
+      {list.length > 1 && <div style={{ fontSize: 11, color: '#888', textAlign: 'center', marginTop: 8 }}>Tekan tahan kartu memo lalu geser untuk ubah urutan.</div>}
     </div>
   )
 }
