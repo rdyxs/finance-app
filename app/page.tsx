@@ -1,420 +1,533 @@
 "use client"
-import { useState, useEffect, useMemo } from 'react'
-import { supabase } from '../src/supabase'
-import Dashboard from '../src/screens/Dashboard'
-import Memo from '../src/screens/Memo'
-import Transaksi from '../src/screens/Transaksi'
-import Akun from '../src/screens/Akun'
-import Kategori from '../src/screens/Kategori'
-import KelolaToko from '../src/screens/KelolaToko'
-import KelolaUser from '../src/screens/KelolaUser'
-import Login from '../src/screens/Login'
+import { useState, useEffect } from 'react'
+import { supabase } from '../supabase'
 
-export default function Home() {
-  const [user, setUser] = useState<any>(null)
-  const [loadingUser, setLoadingUser] = useState(true)
-  const [tokos, setTokos] = useState<any[]>([])
-  const [tokoId, setTokoId] = useState<any>(null)
-  const [menu, setMenu] = useState('dashboard')
-  const [showSidebar, setShowSidebar] = useState(false)
-  const [showProfile, setShowProfile] = useState(false)
-  const [showCalendar, setShowCalendar] = useState(false)
-  const [showCalc, setShowCalc] = useState(false)
-  const [showToko, setShowToko] = useState(false)
-  const [dashboardKey, setDashboardKey] = useState(0)
-  const [branding, setBranding] = useState({ logo: '🏪', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
-  const [editLogo, setEditLogo] = useState('🏪')
-  const [editJudul, setEditJudul] = useState('Keuangan Toko')
-  const [editKet, setEditKet] = useState('Kelola keuangan toko dengan mudah')
-  const [calBulan, setCalBulan] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
-  const [calTanggal, setCalTanggal] = useState(() => new Date().toISOString().slice(0, 10))
-  const [memoDue, setMemoDue] = useState<string[]>([])
-  const [calcDisplay, setCalcDisplay] = useState('0')
-  const [calcPrev, setCalcPrev] = useState<number | null>(null)
-  const [calcOp, setCalcOp] = useState<string | null>(null)
-  const [calcBaru, setCalcBaru] = useState(true)
-
-  const toko = tokos.find(t => String(t.id) === String(tokoId)) || null
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('app_branding')
-      if (saved) {
-        const b = JSON.parse(saved)
-        setBranding(b)
-        setEditLogo(b.logo || '🏪'); setEditJudul(b.judul || 'Keuangan Toko'); setEditKet(b.keterangan || '')
-      }
-      const savedToko = localStorage.getItem('toko_terpilih')
-      if (savedToko) setTokoId(savedToko)
-    } catch {}
-    cekUser()
-  }, [])
-
-  useEffect(() => { if (tokoId) loadMemoDue() }, [tokoId])
-
-  async function loadMemoDue() {
-    const { data } = await supabase.from('memos').select('jatuh_tempo').eq('toko_id', Number(tokoId))
-    setMemoDue((data || []).map((m: any) => m.jatuh_tempo).filter(Boolean))
-  }
-
-  async function cekUser() {
-    try {
-      const saved = typeof window !== 'undefined' ? localStorage.getItem('user') : null
-      if (saved) {
-        const u = JSON.parse(saved)
-        setUser(u)
-        loadTokos()
-        return
-      }
-    } catch {}
-    const { data } = await supabase.auth.getUser()
-    if (data?.user) {
-      setUser(data.user)
-      loadTokos()
-    } else {
-      setLoadingUser(false)
+function parseNominal(str) {
+  if (!str) return 0
+  let s = String(str).trim()
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+  else s = s.replace(/\./g, '')
+  s = s.replace(/[^0-9.]/g, '')
+  return Number(s) || 0
+}
+function formatKetik(str) {
+  if (!str) return ''
+  const parts = String(str).split(',')
+  const intPart = parts[0].replace(/[^0-9]/g, '')
+  if (!intPart) return parts.length > 1 ? ',' + (parts[1] || '') : ''
+  const grouped = Number(intPart).toLocaleString('id-ID')
+  if (parts.length > 1) return grouped + ',' + parts[1].replace(/[^0-9]/g, '').slice(0, 2)
+  return grouped
+}
+function parseIsiKeItems(raw) {
+  const lines = String(raw || '').split('\n').map(s => s.trim()).filter(Boolean)
+  if (lines.length === 0) return [{ nama: '', nominal: '' }]
+  return lines.map(line => {
+    if (line.includes('|')) {
+      const [nama, nom] = line.split('|')
+      const n = parseNominal(nom || '')
+      return { nama: (nama || '').trim(), nominal: n ? n.toLocaleString('id-ID') : '' }
     }
+    const m = line.match(/^(.*)\s+[:\-]\s+([0-9.,]+)\s*$/)
+    if (m && parseNominal(m[2]) > 0) return { nama: m[1].trim(), nominal: parseNominal(m[2]).toLocaleString('id-ID') }
+    return { nama: line, nominal: '' }
+  })
+}
+function labelItem(line) {
+  if (line.includes('|')) {
+    const [nama, nom] = line.split('|')
+    const n = parseNominal(nom || '')
+    return n > 0 ? `${(nama || '').trim()} : Rp ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : (nama || '').trim()
   }
-
-  function handleLoginSuccess(u: any) {
-    if (u) {
-      setUser(u)
-      try { localStorage.setItem('user', JSON.stringify(u)) } catch {}
-    }
-    loadTokos()
+  return line
+}
+function isiList(m) {
+  const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
+  return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
+}
+function fmtTgl(s) { if (!s) return '-'; return new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
+function isMerah(m) {
+  const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
+  if (!due) return false
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const d = new Date(due + 'T00:00:00')
+  if (today.getTime() > d.getTime()) return true
+  if (m.ingatkan) {
+    const hari = Number(m.ingatkan_hari ?? m.remind_days ?? 3) || 3
+    const mulai = new Date(d); mulai.setDate(mulai.getDate() - hari)
+    if (today.getTime() >= mulai.getTime()) return true
   }
-
-  async function loadTokos() {
-    const { data } = await supabase.from('tokos').select('*').order('nama', { ascending: true })
-    const list = data || []
-    setTokos(list)
-    try {
-      const savedToko = localStorage.getItem('toko_terpilih')
-      if (savedToko && list.some((t: any) => String(t.id) === String(savedToko))) {
-        setTokoId(savedToko)
-      } else if (list.length > 0 && !tokoId) {
-        setTokoId(list[0].id)
-        try { localStorage.setItem('toko_terpilih', String(list[0].id)) } catch {}
-      }
-    } catch {
-      if (list.length > 0 && !tokoId) setTokoId(list[0].id)
-    }
-    setLoadingUser(false)
-  }
-
-  function pilihToko(id: any) {
-    setTokoId(id)
-    try { localStorage.setItem('toko_terpilih', String(id)) } catch {}
-    setShowToko(false)
-  }
-
-  async function logout() {
-    if (!confirm('Yakin logout?')) return
-    try { localStorage.removeItem('user') } catch {}
-    await supabase.auth.signOut()
-    setUser(null)
-    setMenu('dashboard')
-    setShowProfile(false)
-  }
-
-  function pindahMenu(next: string) {
-    setMenu(next)
-    setShowSidebar(false)
-    setShowProfile(false)
-    setShowCalendar(false)
-    setShowCalc(false)
-    setShowToko(false)
-    if (next === 'dashboard') setDashboardKey(k => k + 1)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  function klikHome() {
-    setMenu('dashboard')
-    setShowSidebar(false)
-    setShowProfile(false)
-    setShowCalendar(false)
-    setShowCalc(false)
-    setShowToko(false)
-    setDashboardKey(k => k + 1)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  function simpanBranding() {
-    const b = { logo: editLogo.trim() || '🏪', judul: editJudul.trim() || 'Keuangan Toko', keterangan: editKet.trim() }
-    setBranding(b)
-    try { localStorage.setItem('app_branding', JSON.stringify(b)) } catch {}
-    alert('Tampilan login disimpan!')
-    setShowProfile(false)
-  }
-
-  function calcTekan(v: string) {
-    if (v === 'C') { setCalcDisplay('0'); setCalcPrev(null); setCalcOp(null); setCalcBaru(true); return }
-    if (v === '⌫') { setCalcDisplay(prev => prev.length <= 1 ? '0' : prev.slice(0, -1)); return }
-    if (v === '.') { if (!calcDisplay.includes('.')) setCalcDisplay(calcDisplay + '.'); return }
-    if (['+', '-', '×', '÷'].includes(v)) {
-      const cur = parseFloat(calcDisplay.replace(/,/g, '')) || 0
-      if (calcPrev !== null && calcOp && !calcBaru) {
-        const hasil = hitung(calcPrev, cur, calcOp)
-        setCalcPrev(hasil); setCalcDisplay(String(hasil))
-      } else setCalcPrev(cur)
-      setCalcOp(v); setCalcBaru(true); return
-    }
-    if (v === '=') {
-      if (calcPrev === null || !calcOp) return
-      const cur = parseFloat(calcDisplay.replace(/,/g, '')) || 0
-      const hasil = hitung(calcPrev, cur, calcOp)
-      setCalcDisplay(String(hasil)); setCalcPrev(null); setCalcOp(null); setCalcBaru(true); return
-    }
-    if (calcBaru) { setCalcDisplay(v); setCalcBaru(false) }
-    else setCalcDisplay(prev => prev === '0' ? v : prev + v)
-  }
-  function hitung(a: number, b: number, op: string) {
-    if (op === '+') return a + b
-    if (op === '-') return a - b
-    if (op === '×') return a * b
-    if (op === '÷') return b === 0 ? 0 : a / b
-    return b
-  }
-
-  const calCells = useMemo(() => {
-    const first = new Date(calBulan.y, calBulan.m, 1)
-    const startDay = first.getDay()
-    const daysInMonth = new Date(calBulan.y, calBulan.m + 1, 0).getDate()
-    const cells: any[] = []
-    for (let i = 0; i < startDay; i++) cells.push(null)
-    for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(calBulan.y, calBulan.m, d))
-    return cells
-  }, [calBulan])
-  const namaBulan = new Date(calBulan.y, calBulan.m, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
-  const hariIniStr = new Date().toISOString().slice(0, 10)
-
-  if (loadingUser) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', fontSize: 14, color: '#888' }}>
-        Loading...
-      </div>
-    )
-  }
-
-  if (!user) {
-    return (
-      <div style={{ maxWidth: 360, margin: '40px auto', padding: 16, textAlign: 'center' }}>
-        <div style={{ fontSize: 64 }}>{branding.logo}</div>
-        <h2 style={{ color: '#2563eb', margin: '8px 0 4px', textTransform: 'uppercase' }}>{branding.judul}</h2>
-        <p style={{ color: '#666', fontSize: 13, margin: '0 0 16px' }}>{branding.keterangan}</p>
-        <Login onLogin={handleLoginSuccess} onLoginSuccess={handleLoginSuccess} />
-      </div>
-    )
-  }
-
-  return (
-    <div style={{ minHeight: '100vh', background: '#f3f4f6', paddingBottom: 70 }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
-          <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
-          <button onClick={() => { setShowToko(!showToko); setShowProfile(false); setShowCalendar(false); setShowCalc(false) }} title={toko ? (toko.nama || toko.nama_toko || toko.name) : 'Pilih Toko'} style={{ padding: '8px 10px', borderRadius: 8, border: showToko ? '2px solid #2563eb' : '1px solid #ddd', background: showToko ? '#eef2ff' : '#fff', fontSize: 18, cursor: 'pointer' }}>🏪</button>
-          {showToko && (
-            <div style={{ position: 'absolute', top: 44, right: 0, width: 240, background: '#fff', borderRadius: 12, padding: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #eee', zIndex: 60 }}>
-              <div style={{ fontSize: 12, fontWeight: 'bold', color: '#888', padding: '4px 8px' }}>PILIH TOKO</div>
-              {tokos.length === 0 && <div style={{ padding: '8px', fontSize: 13, color: '#888' }}>Belum ada toko.</div>}
-              {tokos.map((t: any) => {
-                const aktif = String(t.id) === String(tokoId)
-                return (
-                  <button key={t.id} onClick={() => pilihToko(t.id)} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 8px', borderRadius: 8, border: 'none', background: aktif ? '#eef2ff' : '#fff', color: aktif ? '#2563eb' : '#000', fontWeight: 'bold', textTransform: 'uppercase', textAlign: 'left', cursor: 'pointer' }}>
-                    <span>{t.nama || t.nama_toko || t.name}</span>
-                    {aktif && <span>✓</span>}
-                  </button>
-                )
-              })}
-              <button onClick={() => { pindahMenu('toko'); setShowToko(false) }} style={{ width: '100%', padding: '10px 8px', borderRadius: 8, border: 'none', background: '#f3f4f6', fontWeight: 'bold', cursor: 'pointer', marginTop: 6 }}>⚙️ Kelola Toko</button>
-            </div>
-          )}
-          <button onClick={() => { setShowCalendar(true); setShowCalc(false); setShowProfile(false); setShowToko(false) }} title="Kalender" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>📅</button>
-          <button onClick={() => { setShowCalc(true); setShowCalendar(false); setShowProfile(false); setShowToko(false) }} title="Kalkulator" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>🧮</button>
-          <button onClick={() => { setShowProfile(true); setShowCalendar(false); setShowCalc(false); setShowToko(false) }} title="Profile" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#eef2ff', fontSize: 18, cursor: 'pointer' }}>👤</button>
-        </div>
-      </header>
-      {showToko && <div onClick={() => setShowToko(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />}
-
-      {showProfile && (
-        <div onClick={() => setShowProfile(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
-          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <b>Profile</b>
-              <button onClick={() => setShowProfile(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
-            </div>
-            <div style={{ textAlign: 'center', margin: '12px 0' }}>
-              <div style={{ fontSize: 48 }}>{editLogo}</div>
-              <div style={{ fontWeight: 'bold', textTransform: 'uppercase' }}>{user?.nama || user?.username || user?.name || user?.email || 'ADMIN'}</div>
-              <div style={{ fontSize: 12, color: '#888' }}>{user?.email || ''}</div>
-            </div>
-            <b style={{ fontSize: 13 }}>Tampilan Login</b>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 8 }}>Logo (emoji / huruf)</label>
-            <input value={editLogo} onChange={e => setEditLogo(e.target.value)} placeholder="🏪" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 16, textAlign: 'center' }} />
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Judul Logo</label>
-            <input value={editJudul} onChange={e => setEditJudul(e.target.value)} placeholder="Keuangan Toko" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Keterangan di bawahnya</label>
-            <textarea value={editKet} onChange={e => setEditKet(e.target.value)} placeholder="Kelola keuangan toko dengan mudah" rows={2} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
-            <div style={{ background: '#f3f4f6', borderRadius: 8, padding: 10, textAlign: 'center', marginTop: 8 }}>
-              <div style={{ fontSize: 32 }}>{editLogo}</div>
-              <div style={{ fontWeight: 'bold', textTransform: 'uppercase', color: '#2563eb' }}>{editJudul}</div>
-              <div style={{ fontSize: 12, color: '#666' }}>{editKet}</div>
-              <div style={{ fontSize: 11, color: '#888' }}>↑ Preview di layar login</div>
-            </div>
-            <button onClick={simpanBranding} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: 10 }}>Simpan Tampilan Login</button>
-            <button onClick={logout} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', cursor: 'pointer', marginTop: 8 }}>🚪 Logout</button>
-          </div>
-        </div>
-      )}
-
-      {showCalendar && (
-        <div onClick={() => setShowCalendar(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
-          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 320, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <b>📅 Kalender</b>
-              <button onClick={() => setShowCalendar(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-              <button onClick={() => setCalBulan(prev => prev.m === 0 ? { y: prev.y - 1, m: 11 } : { y: prev.y, m: prev.m - 1 })} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>‹</button>
-              <b style={{ textTransform: 'capitalize' }}>{namaBulan}</b>
-              <button onClick={() => setCalBulan(prev => prev.m === 11 ? { y: prev.y + 1, m: 0 } : { y: prev.y, m: prev.m + 1 })} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>›</button>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginTop: 10, textAlign: 'center', fontSize: 11, fontWeight: 'bold', color: '#888' }}>
-              {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(h => <div key={h}>{h}</div>)}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginTop: 4 }}>
-              {calCells.map((d, i) => {
-                if (!d) return <div key={i} />
-                const key = d.toISOString().slice(0, 10)
-                const isToday = key === hariIniStr
-                const isSelected = key === calTanggal
-                const adaJatuhTempo = memoDue.includes(key)
-                return (
-                  <button key={i} onClick={() => setCalTanggal(key)} style={{ padding: '8px 0', borderRadius: 8, border: 'none', background: isSelected ? '#2563eb' : isToday ? '#fef9c3' : '#f3f4f6', color: isSelected ? '#fff' : '#000', fontWeight: isToday || isSelected ? 'bold' : 'normal', cursor: 'pointer', position: 'relative' }}>
-                    {d.getDate()}
-                    {adaJatuhTempo && <span style={{ position: 'absolute', bottom: 2, left: '50%', transform: 'translateX(-50%)', width: 6, height: 6, borderRadius: '50%', background: '#dc2626' }} />}
-                  </button>
-                )
-              })}
-            </div>
-            <div style={{ fontSize: 12, color: '#666', marginTop: 10 }}>Dipilih: <b>{new Date(calTanggal + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</b></div>
-            <div style={{ fontSize: 11, color: '#888' }}>🔴 = Ada memo jatuh tempo di tanggal itu</div>
-            <button onClick={() => { setShowCalendar(false); pindahMenu('memo') }} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: 10 }}>Lihat Memo</button>
-          </div>
-        </div>
-      )}
-
-      {showCalc && (
-        <div onClick={() => setShowCalc(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
-          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#ffffff', borderRadius: 16, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #e5e7eb' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <b style={{ color: '#111827' }}>🧮 Kalkulator</b>
-              <button onClick={() => setShowCalc(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
-            </div>
-            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 12px', textAlign: 'right', fontSize: 32, fontWeight: '900', color: '#111827', marginTop: 12, overflow: 'hidden', minHeight: 48 }}>{Number(calcDisplay).toLocaleString('id-ID', { maximumFractionDigits: 10 })}</div>
-            {calcOp && <div style={{ textAlign: 'right', fontSize: 13, color: '#64748b', marginTop: 4 }}>{calcPrev} {calcOp}</div>}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 12 }}>
-              {['C', '⌫', '÷', '×', '7', '8', '9', '-', '4', '5', '6', '+', '1', '2', '3', '=', '0', '00', '.', '='].map((b, idx) => {
-                const isOp = ['÷', '×', '-', '+'].includes(b)
-                const isEq = b === '='
-                const isClear = b === 'C'
-                return (
-                  <button key={idx} onClick={() => calcTekan(b)} style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0', background: isClear ? '#fee2e2' : isEq ? '#2563eb' : isOp ? '#dbeafe' : '#ffffff', color: isEq ? '#fff' : isOp ? '#1d4ed8' : isClear ? '#991b1b' : '#111827', fontSize: 18, fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>{b}</button>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showSidebar && (
-        <div onClick={() => setShowSidebar(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
-          <div onClick={e => e.stopPropagation()} style={{ width: 260, height: '100%', background: '#fff', padding: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <b style={{ color: '#2563eb' }}>Menu</b>
-              <button onClick={() => setShowSidebar(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button onClick={() => pindahMenu('dashboard')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'dashboard' ? '#2563eb' : '#f3f4f6', color: menu === 'dashboard' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏠 Dashboard</button>
-              <button onClick={() => pindahMenu('transaksi')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'transaksi' ? '#2563eb' : '#f3f4f6', color: menu === 'transaksi' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>💸 Transaksi</button>
-              <button onClick={() => pindahMenu('memo')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'memo' ? '#2563eb' : '#f3f4f6', color: menu === 'memo' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📝 Memo</button>
-              <button onClick={() => pindahMenu('akun')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'akun' ? '#2563eb' : '#f3f4f6', color: menu === 'akun' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏦 Akun</button>
-              <button onClick={() => pindahMenu('kategori')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kategori' ? '#2563eb' : '#f3f4f6', color: menu === 'kategori' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📂 Kategori</button>
-              <button onClick={() => pindahMenu('laporan')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'laporan' ? '#2563eb' : '#f3f4f6', color: menu === 'laporan' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📊 Laporan</button>
-              <button onClick={() => pindahMenu('toko')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'toko' ? '#2563eb' : '#f3f4f6', color: menu === 'toko' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏪 Toko</button>
-              {/* KELOLA USER - BARU DITAMBAHIN, TADINYA KELEWAT */}
-              <button onClick={() => pindahMenu('kelolauser')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kelolauser' ? '#2563eb' : '#f3f4f6', color: menu === 'kelolauser' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>👥 Kelola User</button>
-              <button onClick={logout} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer', marginTop: 16 }}>🚪 Logout</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {menu === 'dashboard' && <Dashboard key={dashboardKey} user={user} tokoId={tokoId} toko={toko} onMenu={pindahMenu} />}
-      {menu === 'transaksi' && <Transaksi user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'memo' && <Memo user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'laporan' && <LaporanInline tokoId={tokoId} toko={toko} />}
-      {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} />}
-      {menu === 'kelolauser' && <KelolaUser user={user} tokoId={tokoId} toko={toko} />}
-
-      <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
-        <button onClick={() => pindahMenu('dashboard')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'dashboard' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏠<br />Dashboard</button>
-        <button onClick={() => pindahMenu('transaksi')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'transaksi' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>💸<br />Transaksi</button>
-        <button onClick={() => pindahMenu('memo')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'memo' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>📝<br />Memo</button>
-        <button onClick={() => pindahMenu('akun')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'akun' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏦<br />Akun</button>
-        <button onClick={() => pindahMenu('laporan')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'laporan' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>📊<br />Laporan</button>
-      </div>
-    </div>
-  )
+  return false
+}
+function sisaHari(m) {
+  const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
+  if (!due) return null
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const d = new Date(due + 'T00:00:00')
+  return Math.round((d.getTime() - today.getTime()) / 86400000)
 }
 
-function LaporanInline({ tokoId, toko }: any) {
-  const [trx, setTrx] = useState<any[]>([])
+export default function Dashboard({ user, tokoId, toko, onMenu }) {
+  const [akuns, setAkuns] = useState([])
+  const [saldoPerAkun, setSaldoPerAkun] = useState({})
   const [loading, setLoading] = useState(true)
+  const [selectedAkun, setSelectedAkun] = useState(null)
+  const [histori, setHistori] = useState([])
+  const [kategoris, setKategoris] = useState({})
+  const [loadingHistori, setLoadingHistori] = useState(false)
+  const [filterHistori, setFilterHistori] = useState('semua')
+  const [memos, setMemos] = useState([])
+  const [selectedMemo, setSelectedMemo] = useState(null)
+  const [editJudul, setEditJudul] = useState('')
+  const [editItems, setEditItems] = useState([{ nama: '', nominal: '' }])
+  const [editDue, setEditDue] = useState('')
+  const [editIngatkan, setEditIngatkan] = useState(false)
+  const [editIngatkanHari, setEditIngatkanHari] = useState(3)
+  const [showTambahMemo, setShowTambahMemo] = useState(false)
+  const [tambahJudul, setTambahJudul] = useState('')
+  const [tambahItems, setTambahItems] = useState([{ nama: '', nominal: '' }])
+  const [tambahDue, setTambahDue] = useState('')
+  const [tambahIngatkan, setTambahIngatkan] = useState(false)
+  const [tambahIngatkanHari, setTambahIngatkanHari] = useState(3)
+  const [dragId, setDragId] = useState(null)
+  const [dragOverId, setDragOverId] = useState(null)
+  const [pressTimer, setPressTimer] = useState(null)
+
+  const hariIni = new Date().toISOString().slice(0, 10)
+  const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
+  const [tglMulai, setTglMulai] = useState(semingguLalu)
+  const [tglAkhir, setTglAkhir] = useState(hariIni)
+
   const tokoIdNum = tokoId ? Number(tokoId) : null
+  function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
+  function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
+  const editTotal = editItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
+  const tambahTotal = tambahItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
+  const namaUser = user?.nama || user?.username || user?.name || user?.email || '-'
+  const namaToko = toko?.nama || toko?.nama_toko || toko?.name || '-'
+  const hariTanggal = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   useEffect(() => {
-    async function load() {
-      if (!tokoIdNum) { setTrx([]); setLoading(false); return }
-      setLoading(true)
-      const { data: akuns } = await supabase.from('akuns').select('id').eq('toko_id', tokoIdNum)
-      const ids = (akuns || []).map((a: any) => a.id)
-      if (ids.length === 0) { setTrx([]); setLoading(false); return }
-      const { data } = await supabase.from('transaksis').select('*').in('akun_id', ids).order('tanggal', { ascending: false })
-      setTrx(data || [])
-      setLoading(false)
-    }
-    load()
+    if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setShowTambahMemo(false); setLoading(false); return }
+    setSelectedAkun(null); setSelectedMemo(null); setShowTambahMemo(false); load()
   }, [tokoId])
 
-  function nilai(t: any) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
-  const masuk = trx.filter(t => String(t.jenis).toLowerCase() === 'masuk').reduce((s, t) => s + nilai(t), 0)
-  const keluar = trx.filter(t => String(t.jenis).toLowerCase() === 'keluar').reduce((s, t) => s + nilai(t), 0)
-  const fmt = (n: number) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  async function load() {
+    setLoading(true)
+    const { data: listAkun } = await supabase.from('akuns').select('*').eq('toko_id', tokoIdNum).order('nama', { ascending: true })
+    const akunList = listAkun || []
+    setAkuns(akunList)
+    const { data: listKat } = await supabase.from('kategoris').select('id,nama').eq('toko_id', tokoIdNum)
+    const katMap = {}
+    ;(listKat || []).forEach(k => { katMap[k.id] = k.nama })
+    setKategoris(katMap)
+    const akunIds = akunList.map(a => a.id)
+    let listTrx = []
+    if (akunIds.length > 0) {
+      const { data: trx } = await supabase.from('transaksis').select('*').in('akun_id', akunIds)
+      listTrx = trx || []
+    }
+    const saldoMap = {}
+    akunList.forEach(a => { saldoMap[a.id] = 0 })
+    listTrx.forEach(t => {
+      const akunId = t.akun_id ?? t.akun ?? t.id_akun
+      if (akunId == null || !(akunId in saldoMap)) return
+      const jumlah = nilai(t)
+      const jenis = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
+      if (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') saldoMap[akunId] += jumlah
+      else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= jumlah
+    })
+    setSaldoPerAkun(saldoMap)
+    const { data: listMemo, error: eMemo } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('urutan', { ascending: true }).order('created_at', { ascending: false })
+    if (!eMemo) setMemos(listMemo || [])
+    else { console.log('memo error', eMemo); setMemos([]) }
+    setLoading(false)
+  }
+
+  async function simpanUrutan(arr) {
+    const updates = arr.map((m, idx) => supabase.from('memos').update({ urutan: idx + 1 }).eq('id', m.id))
+    await Promise.all(updates)
+  }
+  async function jadikanPertama(m) {
+    const arr = [m, ...memos.filter(x => x.id !== m.id)]
+    setMemos(arr)
+    simpanUrutan(arr)
+  }
+  // GESER NAIK / TURUN PER MEMO - TIAP MEMO ADA ↑ & ↓
+  function geserMemo(m, arah) {
+    const idx = memos.findIndex(x => x.id === m.id)
+    const target = idx + arah
+    if (idx < 0 || target < 0 || target >= memos.length) return
+    const arr = [...memos]
+    const [pindah] = arr.splice(idx, 1)
+    arr.splice(target, 0, pindah)
+    setMemos(arr)
+    simpanUrutan(arr)
+  }
+  function mulaiDrag(id) { setDragId(id) }
+  function dragLewat(id, e) {
+    e.preventDefault()
+    if (dragId == null || dragId === id) return
+    setDragOverId(id)
+    setMemos(prev => {
+      const from = prev.findIndex(x => x.id === dragId)
+      const to = prev.findIndex(x => x.id === id)
+      if (from < 0 || to < 0) return prev
+      const arr = [...prev]
+      const [pindah] = arr.splice(from, 1)
+      arr.splice(to, 0, pindah)
+      return arr
+    })
+  }
+  function selesaiDrag() {
+    if (dragId != null) simpanUrutan(memos)
+    setDragId(null); setDragOverId(null)
+  }
+  function tekanTahanMulai(m) {
+    const t = setTimeout(() => { jadikanPertama(m) }, 500)
+    setPressTimer(t)
+  }
+  function tekanTahanSelesai() {
+    if (pressTimer) { clearTimeout(pressTimer); setPressTimer(null) }
+  }
+
+  function bukaTambahMemo() {
+    setSelectedMemo(null)
+    setTambahJudul(''); setTambahItems([{ nama: '', nominal: '' }]); setTambahDue(''); setTambahIngatkan(false); setTambahIngatkanHari(3)
+    setShowTambahMemo(true)
+  }
+  function ubahTambahItem(idx, key, val) {
+    setTambahItems(prev => prev.map((it, i) => {
+      if (i !== idx) return it
+      if (key === 'nominal' && !/^[0-9.,]*$/.test(val)) return it
+      if (key === 'nominal') return { ...it, nominal: formatKetik(val) }
+      return { ...it, [key]: val }
+    }))
+  }
+  async function simpanTambahMemo() {
+    if (!tambahJudul.trim()) return alert('Judul memo belum diisi')
+    if (!tokoIdNum) return alert('Pilih toko dulu')
+    const bersih = tambahItems.map(it => ({ nama: it.nama.trim(), nominal: parseNominal(it.nominal) })).filter(it => it.nama !== '')
+    if (bersih.length === 0) return alert('Isi minimal 1 barang')
+    const keterangan = bersih.map(it => it.nominal > 0 ? `${it.nama} | ${it.nominal.toLocaleString('id-ID')}` : it.nama).join('\n')
+    const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
+    const { error } = await supabase.from('memos').insert([{ judul: tambahJudul.trim(), keterangan, jumlah, toko_id: tokoIdNum, jatuh_tempo: tambahDue || null, ingatkan: tambahIngatkan, ingatkan_hari: Number(tambahIngatkanHari) || 3, urutan: (memos.length || 0) + 1 }])
+    if (error) return alert(error.message)
+    setShowTambahMemo(false); setTambahJudul(''); setTambahItems([{ nama: '', nominal: '' }]); setTambahDue(''); setTambahIngatkan(false); setTambahIngatkanHari(3)
+    load()
+  }
+
+  function bukaEditMemo(m) {
+    if (selectedMemo?.id === m.id) { setSelectedMemo(null); return }
+    setShowTambahMemo(false)
+    setSelectedMemo(m)
+    setEditJudul(m.judul || m.title || m.nama || '')
+    setEditItems(parseIsiKeItems(m.keterangan || m.isi || m.deskripsi || m.content || ''))
+    setEditDue(m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date || '')
+    setEditIngatkan(!!m.ingatkan)
+    setEditIngatkanHari(Number(m.ingatkan_hari ?? m.remind_days ?? 3) || 3)
+  }
+  function ubahEditItem(idx, key, val) {
+    setEditItems(prev => prev.map((it, i) => {
+      if (i !== idx) return it
+      if (key === 'nominal' && !/^[0-9.,]*$/.test(val)) return it
+      if (key === 'nominal') return { ...it, nominal: formatKetik(val) }
+      return { ...it, [key]: val }
+    }))
+  }
+  async function simpanEditMemo() {
+    if (!editJudul.trim()) return alert('Judul memo belum diisi')
+    const bersih = editItems.map(it => ({ nama: it.nama.trim(), nominal: parseNominal(it.nominal) })).filter(it => it.nama !== '')
+    if (bersih.length === 0) return alert('Isi minimal 1 barang')
+    const keterangan = bersih.map(it => it.nominal > 0 ? `${it.nama} | ${it.nominal.toLocaleString('id-ID')}` : it.nama).join('\n')
+    const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
+    const { error } = await supabase.from('memos').update({ judul: editJudul.trim(), keterangan, jumlah, jatuh_tempo: editDue || null, ingatkan: editIngatkan, ingatkan_hari: Number(editIngatkanHari) || 3 }).eq('id', selectedMemo.id).eq('toko_id', tokoIdNum)
+    if (error) return alert(error.message)
+    setSelectedMemo(null); load()
+  }
+  async function hapusMemo() {
+    if (!confirm(`Yakin hapus memo "${editJudul}"?`)) return
+    const { error } = await supabase.from('memos').delete().eq('id', selectedMemo.id).eq('toko_id', tokoIdNum)
+    if (error) return alert(error.message)
+    setSelectedMemo(null); load()
+  }
+
+  async function bukaHistori(akun) {
+    setSelectedAkun(akun); setFilterHistori('semua'); setLoadingHistori(true)
+    const { data } = await supabase.from('transaksis').select('*').eq('akun_id', akun.id).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
+    setHistori(data || []); setLoadingHistori(false)
+  }
+  async function bukaHistoriSemua() {
+    setSelectedAkun('semua'); setFilterHistori('semua'); setLoadingHistori(true)
+    const akunIds = akuns.map(a => a.id)
+    if (akunIds.length === 0) { setHistori([]); setLoadingHistori(false); return }
+    const { data } = await supabase.from('transaksis').select('*').in('akun_id', akunIds).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
+    setHistori(data || []); setLoadingHistori(false)
+  }
+  async function gantiHistoriAkun(val) {
+    if (val === 'semua') { bukaHistoriSemua(); return }
+    const akun = akuns.find(a => String(a.id) === String(val))
+    if (akun) bukaHistori(akun)
+  }
+
+  function fmt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
+  function fmtTglJam(s) { if (!s) return '-'; return new Date(s).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
+  function namaAkun(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? a.nama : '-' }
+
+  const totalSaldo = akuns.reduce((sum, a) => sum + (Number(saldoPerAkun[a.id]) || 0), 0)
+  const isSemua = selectedAkun === 'semua'
+  const saldoAwalHistori = histori.filter(t => String(t.tanggal || '').slice(0, 10) < tglMulai).reduce((s, t) => {
+    const j = nilai(t)
+    return s + (String(t.jenis).toLowerCase() === 'masuk' ? j : -j)
+  }, 0)
+  const historiFilter = histori.filter(t => {
+    const tgl = String(t.tanggal || '').slice(0, 10)
+    if (tglMulai && tgl < tglMulai) return false
+    if (tglAkhir && tgl > tglAkhir) return false
+    if (filterHistori === 'masuk') return String(t.jenis).toLowerCase() === 'masuk' && !isPindah(t)
+    if (filterHistori === 'keluar') return String(t.jenis).toLowerCase() === 'keluar' && !isPindah(t)
+    if (filterHistori === 'pindah') return isPindah(t)
+    return true
+  })
+  const jumlahMasukHistori = historiFilter.filter(t => String(t.jenis).toLowerCase() === 'masuk').reduce((s, t) => s + nilai(t), 0)
+  const jumlahKeluarHistori = historiFilter.filter(t => String(t.jenis).toLowerCase() === 'keluar').reduce((s, t) => s + nilai(t), 0)
+  const saldoAkhirHistori = isSemua ? totalSaldo : (selectedAkun ? (Number(saldoPerAkun[selectedAkun.id]) || 0) : 0)
+  let saldoJalan = saldoAwalHistori
+  const historiDenganSaldo = historiFilter.map(t => {
+    const jumlah = nilai(t)
+    const jenis = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
+    const masuk = (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') ? jumlah : 0
+    const keluar = (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') ? jumlah : 0
+    saldoJalan += masuk - keluar
+    return { ...t, masuk, keluar, saldoJalan }
+  })
+
+  if (selectedAkun) {
+    return (
+      <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+          <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
+          <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
+            <option value="semua">Semua Akun</option>
+            {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
+          </select>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
+          <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label><input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
+          <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
+          <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label><input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+          <button onClick={() => setFilterHistori('semua')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'semua' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'semua' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Semua</button>
+          <button onClick={() => setFilterHistori('masuk')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'masuk' ? '#16a34a' : '#e5e7eb', color: filterHistori === 'masuk' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Masuk</button>
+          <button onClick={() => setFilterHistori('keluar')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'keluar' ? '#dc2626' : '#e5e7eb', color: filterHistori === 'keluar' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Keluar</button>
+          <button onClick={() => setFilterHistori('pindah')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'pindah' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Pindah Dana</button>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 140, background: '#dcfce7', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#166534' }}>Jumlah Masuk</div><b style={{ color: '#166534' }}>Rp {fmt(jumlahMasukHistori)}</b></div>
+          <div style={{ flex: 1, minWidth: 140, background: '#fee2e2', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#991b1b' }}>Jumlah Keluar</div><b style={{ color: '#991b1b' }}>Rp {fmt(jumlahKeluarHistori)}</b></div>
+          <div style={{ flex: 1, minWidth: 140, background: '#fef9c3', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#854d0e' }}>Saldo Akhir</div><b style={{ color: '#854d0e' }}>Rp {fmt(saldoAkhirHistori)}</b></div>
+        </div>
+        <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
+            <thead><tr style={{ background: '#ffff00' }}>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal</th>
+              {isSemua && <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Akun</th>}
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Masuk</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Keluar</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Saldo</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Keterangan</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Kategori</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal Dibuat</th>
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User</th>
+            </tr></thead>
+            <tbody>
+              {loadingHistori && <tr><td colSpan={9} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Loading...</td></tr>}
+              {!loadingHistori && historiDenganSaldo.length === 0 && <tr><td colSpan={9} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
+              {historiDenganSaldo.map((t, i) => {
+                const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
+                return (
+                  <tr key={t.id} style={{ background: i % 2 === 0 ? '#fff' : '#d9eefb' }}>
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{fmtTgl(t.tanggal ?? t.tgl ?? t.created_at)}</td>
+                    {isSemua && <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{namaAkun(t.akun_id)}</td>}
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.masuk ? fmt(t.masuk) : '-'}</td>
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.keluar ? fmt(t.keluar) : '-'}</td>
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold' }}>{fmt(t.saldoJalan)}</td>
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd' }}>{String(t.keterangan || '-').replace('[Pindah Dana] ', '')}</td>
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd' }}>{kat}</td>
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{fmtTglJam(t.updated_at || t.created_at)}</td>
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{t.updated_by || t.updated_user || t.created_by || '-'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Geser tabel ke kanan kalau di HP untuk lihat kolom Tanggal Dibuat & User.</div>
+      </div>
+    )
+  }
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      <b style={{ color: '#2563eb', fontSize: 16 }}>Laporan {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
-      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <div style={{ flex: 1, background: '#dcfce7', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Total Masuk</div><b>Rp {fmt(masuk)}</b></div>
-        <div style={{ flex: 1, background: '#fee2e2', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Total Keluar</div><b>Rp {fmt(keluar)}</b></div>
-        <div style={{ flex: 1, background: '#fef9c3', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Selisih</div><b>Rp {fmt(masuk - keluar)}</b></div>
+      <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #000', padding: '12px 14px', marginBottom: 12 }}>
+        <div style={{ fontSize: 19, fontWeight: '900', color: '#000', textTransform: 'uppercase', lineHeight: 1.2 }}>{namaToko}</div>
+        <div style={{ fontSize: 16, fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase', marginTop: 4 }}>{namaUser}</div>
+        <div style={{ fontSize: 15, fontWeight: 'bold', color: '#333', marginTop: 4 }}>{hariTanggal}</div>
       </div>
-      {loading && <div style={{ textAlign: 'center', color: '#888', marginTop: 12 }}>Loading...</div>}
-      {!loading && trx.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10, marginTop: 12 }}>Belum ada transaksi.</div>}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-        {trx.map((t: any) => (
-          <div key={t.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between' }}>
-            <div><b>{t.keterangan || '-'}</b><div style={{ fontSize: 11, color: '#888' }}>{t.tanggal}</div></div>
-            <b style={{ color: String(t.jenis).toLowerCase() === 'masuk' ? '#16a34a' : '#dc2626' }}>{String(t.jenis).toLowerCase() === 'masuk' ? '+' : '-'} Rp {fmt(nilai(t))}</b>
+
+      <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
+        <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
+          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
+          <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>Saldo</div>
+        </div>
+        {loading && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Loading...</div>}
+        {!loading && akuns.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada akun untuk toko ini.</div>}
+        {akuns.map((a, i) => (
+          <div key={a.id} onClick={() => bukaHistori(a)} style={{ display: 'flex', background: i % 2 === 0 ? '#ffffff' : '#d9eefb', borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
+            <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{a.nama}</div>
+            <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold', color: (Number(saldoPerAkun[a.id]) || 0) < 0 ? '#dc2626' : '#000' }}>{fmt(saldoPerAkun[a.id])}</div>
           </div>
         ))}
+        <div style={{ display: 'flex', background: '#ffff00', borderTop: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
+          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000', textAlign: 'right' }}>Jumlah Saldo</div>
+          <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>{fmt(totalSaldo)}</div>
+        </div>
       </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
+        <button onClick={() => onMenu && onMenu('transaksi')} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Transaksi</button>
+        <button onClick={bukaTambahMemo} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
+      </div>
+
+      {showTambahMemo && (
+        <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <b style={{ fontSize: 15, color: '#2563eb' }}>Tambah Memo</b>
+            <button onClick={() => setShowTambahMemo(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕ Tutup</button>
+          </div>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
+          <input autoFocus value={tambahJudul} onChange={e => setTambahJudul(e.target.value)} placeholder="Judul memo baru" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Tanggal Jatuh Tempo</label>
+          <input type="date" value={tambahDue} onChange={e => setTambahDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 'bold', cursor: 'pointer', marginBottom: 4 }}>
+            <input type="checkbox" checked={tambahIngatkan} onChange={e => setTambahIngatkan(e.target.checked)} style={{ width: 18, height: 18 }} /> Diingatkan sebelum jatuh tempo
+          </label>
+          {tambahIngatkan && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 13 }}>Ingatkan</span>
+              <input type="number" min="1" max="365" value={tambahIngatkanHari} onChange={e => setTambahIngatkanHari(e.target.value)} style={{ width: 64, padding: 8, borderRadius: 6, border: '1px solid #ddd', textAlign: 'center', fontWeight: 'bold' }} />
+              <span style={{ fontSize: 13 }}>hari sebelumnya</span>
+            </div>
+          )}
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya</label>
+          <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
+            <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 32 }}></div>
+          </div>
+          {tambahItems.map((it, idx) => (
+            <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+              <input value={it.nama} onChange={e => ubahTambahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
+              <input value={it.nominal} onChange={e => ubahTambahItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+              <button onClick={() => { if (tambahItems.length <= 1) { setTambahItems([{ nama: '', nominal: '' }]); return } setTambahItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+            </div>
+          ))}
+          <button onClick={() => setTambahItems(prev => [...prev, { nama: '', nominal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
+            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>Rp {fmt(tambahTotal)}</b>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <button onClick={simpanTambahMemo} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            <button onClick={() => setShowTambahMemo(false)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+          </div>
+        </div>
+      )}
+
+      {selectedMemo && (
+        <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <b style={{ fontSize: 15, color: '#2563eb' }}>Edit Memo</b>
+            <button onClick={() => setSelectedMemo(null)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕ Tutup</button>
+          </div>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
+          <input value={editJudul} onChange={e => setEditJudul(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Tanggal Jatuh Tempo</label>
+          <input type="date" value={editDue} onChange={e => setEditDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 'bold', cursor: 'pointer', marginBottom: 4 }}>
+            <input type="checkbox" checked={editIngatkan} onChange={e => setEditIngatkan(e.target.checked)} style={{ width: 18, height: 18 }} /> Diingatkan sebelum jatuh tempo
+          </label>
+          {editIngatkan && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 13 }}>Ingatkan</span>
+              <input type="number" min="1" max="365" value={editIngatkanHari} onChange={e => setEditIngatkanHari(e.target.value)} style={{ width: 64, padding: 8, borderRadius: 6, border: '1px solid #ddd', textAlign: 'center', fontWeight: 'bold' }} />
+              <span style={{ fontSize: 13 }}>hari sebelumnya</span>
+            </div>
+          )}
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya</label>
+          <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
+            <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 32 }}></div>
+          </div>
+          {editItems.map((it, idx) => (
+            <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+              <input value={it.nama} onChange={e => ubahEditItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1}`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
+              <input value={it.nominal} onChange={e => ubahEditItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+              <button onClick={() => { if (editItems.length <= 1) { setEditItems([{ nama: '', nominal: '' }]); return } setEditItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+            </div>
+          ))}
+          <button onClick={() => setEditItems(prev => [...prev, { nama: '', nominal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
+            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>Rp {fmt(editTotal)}</b>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <button onClick={simpanEditMemo} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            <button onClick={hapusMemo} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button>
+            <button onClick={() => setSelectedMemo(null)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+          </div>
+        </div>
+      )}
+
+      {memos.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13, background: '#fff', borderRadius: 8, border: '1px solid #000' }}>Belum ada memo untuk toko ini.</div>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {memos.map((m, i) => {
+          const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
+          const merah = isMerah(m)
+          const sisa = sisaHari(m)
+          const lines = isiList(m)
+          const isDrag = dragId === m.id
+          const isOver = dragOverId === m.id
+          const isFirst = i === 0
+          const isLast = i === memos.length - 1
+          return (
+            <div key={m.id}
+              draggable
+              onDragStart={() => mulaiDrag(m.id)}
+              onDragOver={e => dragLewat(m.id, e)}
+              onDragEnd={selesaiDrag}
+              onTouchStart={() => tekanTahanMulai(m)}
+              onTouchEnd={tekanTahanSelesai}
+              onTouchMove={tekanTahanSelesai}
+              style={{ background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), border: isOver ? '2px dashed #2563eb' : '1px solid #000', borderRadius: 8, padding: '10px 12px', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                <div style={{ minWidth: 0, flex: 1 }} onClick={() => bukaEditMemo(m)}>
+                  {/* JUDUL MEMO - LEBIH GEDE DIKIT */}
+                  <div style={{ fontWeight: 'bold', fontSize: 16, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{m.judul || m.title || m.nama || '-'}</div>
+                  {/* ISI MEMO - HURUF DIBESARIN BIAR MUDAH DIBACA */}
+                  {lines.map((line, idx) => <div key={idx} style={{ fontSize: 15, lineHeight: 1.5, color: '#111', fontWeight: '500' }}>• {labelItem(line)}</div>)}
+                  {/* NOMINAL -> GANTI JADI TOTAL */}
+                  {nilai(m) > 0 && <div style={{ fontSize: 15, fontWeight: 'bold', marginTop: 4 }}>Total: Rp {fmt(nilai(m))}</div>}
+                  {due && <div style={{ fontSize: 13, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(due)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}</div>}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0, alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, color: '#888' }}>⋮⋮</span>
+                  {/* TIAP MEMO ADA ↑ & ↓ - YANG PERTAMA ↑ ABU-ABU, ↓ BIRU, YANG TERAKHIR SEBALIKNYA */}
+                  <button onClick={e => { e.stopPropagation(); geserMemo(m, -1) }} disabled={isFirst} title="Geser naik" style={{ width: 36, height: 36, borderRadius: 8, border: 'none', background: isFirst ? '#e5e7eb' : '#2563eb', color: isFirst ? '#9ca3af' : '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: isFirst ? 'not-allowed' : 'pointer' }}>↑</button>
+                  <button onClick={e => { e.stopPropagation(); geserMemo(m, 1) }} disabled={isLast} title="Geser turun" style={{ width: 36, height: 36, borderRadius: 8, border: 'none', background: isLast ? '#e5e7eb' : '#2563eb', color: isLast ? '#9ca3af' : '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: isLast ? 'not-allowed' : 'pointer' }}>↓</button>
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      {memos.length > 1 && <div style={{ fontSize: 11, color: '#888', textAlign: 'center', marginTop: 6 }}>Tekan tahan kartu memo lalu geser, atau pencet ↑ untuk naik / ↓ untuk turun.</div>}
     </div>
   )
 }
