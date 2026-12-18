@@ -38,6 +38,20 @@ export default function Home() {
 
   const toko = tokos.find(t => String(t.id) === String(tokoId)) || null
 
+  // ===== FUNGSI BARU: UPDATE FAVICON BIAR NGGAK KETAHAN icon.png LAMA + NGGAK KE-CACHE =====
+  function updateFavicon(logoImg: string, judul: string) {
+    document.title = judul
+    // HAPUS SEMUA LINK ICON LAMA - BIAR NGGAK ADA YANG NYANGKUT KE icon.png LAMA
+    document.querySelectorAll("link[rel~='icon'], link[rel='apple-touch-icon'], link[rel='shortcut icon']").forEach(el => el.remove())
+    if (!logoImg) return
+    const link = document.createElement('link')
+    link.rel = 'icon'
+    link.type = 'image/png'
+    // ?v= WAKTU SEKARANG - BIAR BROWSER NGGAK PAKE CACHE FAVICON LAMA
+    link.href = logoImg.startsWith('data:') ? logoImg : `${logoImg}?v=${Date.now()}`
+    document.head.appendChild(link)
+  }
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem('app_branding')
@@ -56,18 +70,9 @@ export default function Home() {
   // ===== JUDUL + LOGO DI FAVICON SUDUT KIRI ATAS TAB BROWSER =====
   useEffect(() => {
     const judul = branding.judul || 'APK KUG'
-    document.title = judul
-    const t1 = setTimeout(() => { document.title = judul }, 100)
-    const t2 = setTimeout(() => { document.title = judul }, 500)
-    let link = document.querySelector("link[rel~='icon']") as any
-    if (!link) {
-      link = document.createElement('link')
-      link.rel = 'icon'
-      document.head.appendChild(link)
-    }
-    if (branding.logoImg) {
-      link.href = branding.logoImg
-    }
+    updateFavicon(branding.logoImg, judul)
+    const t1 = setTimeout(() => updateFavicon(branding.logoImg, judul), 100)
+    const t2 = setTimeout(() => updateFavicon(branding.logoImg, judul), 500)
     return () => { clearTimeout(t1); clearTimeout(t2) }
   }, [branding])
 
@@ -207,15 +212,8 @@ export default function Home() {
     const b = { logo: '', logoImg: editLogoImg || '', judul: editJudul.trim() || 'APK KUG', keterangan: editKet.trim() }
     setBranding(b)
     try { localStorage.setItem('app_branding', JSON.stringify(b)) } catch {}
-    // LANGSUNG SIMPAN KE FAVICON SUDUT KIRI ATAS TAB - NGGAK NUNGGU useEffect
-    document.title = b.judul
-    let link = document.querySelector("link[rel~='icon']") as any
-    if (!link) {
-      link = document.createElement('link')
-      link.rel = 'icon'
-      document.head.appendChild(link)
-    }
-    if (b.logoImg) link.href = b.logoImg
+    // LANGSUNG SIMPAN KE FAVICON SUDUT KIRI ATAS TAB - PAKE FUNGSI BARU BIAR NGGAK KE-CACHE
+    updateFavicon(b.logoImg, b.judul)
     // LANGSUNG LOGOUT - NGGAK PAKE CONFIRM, LANGSUNG BALIK KE LAYAR LOGIN
     // Branding-nya NGGAK dihapus, jadi di layar login logo + judul baru langsung keliatan
     try { localStorage.removeItem('user') } catch {}
