@@ -117,7 +117,9 @@ export default function Home() {
     setShowProfile(false)
   }
 
-  function pindahMenu(next: string) {
+  // PINDAH MENU - KALAU KE DASHBOARD, RELOAD TOKO DULU BIAR TOKO BARU LANGSUNG MUNCUL
+  async function pindahMenu(next: string) {
+    if (next === 'dashboard') await loadTokos()
     setMenu(next)
     setShowSidebar(false)
     setShowProfile(false)
@@ -128,7 +130,9 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function klikHome() {
+  // KLIK HOME 🏠 - RELOAD TOKO DULU, NGGAK USAH LOGOUT LAGI
+  async function klikHome() {
+    await loadTokos()
     setMenu('dashboard')
     setShowSidebar(false)
     setShowProfile(false)
@@ -358,7 +362,7 @@ export default function Home() {
       {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'laporan' && <LaporanInline tokoId={tokoId} toko={toko} />}
-      {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} />}
+      {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} onTokoChanged={loadTokos} />}
       {menu === 'kelolauser' && <KelolaUser user={user} tokoId={tokoId} toko={toko} />}
 
       {/* FOOTER - DASHBOARD DIHAPUS, KATEGORI DI KIRI LAPORAN */}
