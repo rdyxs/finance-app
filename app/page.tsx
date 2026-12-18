@@ -19,8 +19,9 @@ export default function Home() {
   const [showProfile, setShowProfile] = useState(false)
   const [showCalendar, setShowCalendar] = useState(false)
   const [showCalc, setShowCalc] = useState(false)
-  // HEADER TOKO JADI ICON SAJA
   const [showToko, setShowToko] = useState(false)
+  // BUAT PAKSA DASHBOARD RELOAD PAS ICON 🏠 DIPENCET
+  const [dashboardKey, setDashboardKey] = useState(0)
   const [branding, setBranding] = useState({ logo: '🏪', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
   const [editLogo, setEditLogo] = useState('🏪')
   const [editJudul, setEditJudul] = useState('Keuangan Toko')
@@ -43,6 +44,9 @@ export default function Home() {
         setBranding(b)
         setEditLogo(b.logo || '🏪'); setEditJudul(b.judul || 'Keuangan Toko'); setEditKet(b.keterangan || '')
       }
+      // LOAD TOKO TERAKHIR YANG DIPILIH, BIAR NGGAK BALIK KE DEFAULT
+      const savedToko = localStorage.getItem('toko_terpilih')
+      if (savedToko) setTokoId(savedToko)
     } catch {}
     cekUser()
   }, [])
@@ -85,8 +89,26 @@ export default function Home() {
     const { data } = await supabase.from('tokos').select('*').order('nama', { ascending: true })
     const list = data || []
     setTokos(list)
-    if (list.length > 0 && !tokoId) setTokoId(list[0].id)
+    // JANGAN SET KE TOKO PERTAMA KALAU UDAH ADA TOKO TERSIMPAN
+    try {
+      const savedToko = localStorage.getItem('toko_terpilih')
+      if (savedToko && list.some((t: any) => String(t.id) === String(savedToko))) {
+        setTokoId(savedToko)
+      } else if (list.length > 0 && !tokoId) {
+        setTokoId(list[0].id)
+        try { localStorage.setItem('toko_terpilih', String(list[0].id)) } catch {}
+      }
+    } catch {
+      if (list.length > 0 && !tokoId) setTokoId(list[0].id)
+    }
     setLoadingUser(false)
+  }
+
+  // PILIH TOKO - LANGSUNG DISIMPEN BIAR NGGAK BALIK KE DEFAULT PAS REFRESH
+  function pilihToko(id: any) {
+    setTokoId(id)
+    try { localStorage.setItem('toko_terpilih', String(id)) } catch {}
+    setShowToko(false)
   }
 
   async function logout() {
@@ -105,7 +127,21 @@ export default function Home() {
     setShowCalendar(false)
     setShowCalc(false)
     setShowToko(false)
-    window.scrollTo({ top: 0 })
+    // KALAU KE DASHBOARD, PAKSA RELOAD BIAR KERASA DIPENCET
+    if (next === 'dashboard') setDashboardKey(k => k + 1)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // ICON 🏠 DI HEADER - DIPENCET SELALU BALIK KE DASHBOARD + RELOAD + SCROLL KE ATAS
+  function klikHome() {
+    setMenu('dashboard')
+    setShowSidebar(false)
+    setShowProfile(false)
+    setShowCalendar(false)
+    setShowCalc(false)
+    setShowToko(false)
+    setDashboardKey(k => k + 1)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function simpanBranding() {
@@ -178,16 +214,14 @@ export default function Home() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', paddingBottom: 70 }}>
-      {/* HEADER - NAMA TOKO JADI ICON 🏪 SAJA */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
-          <button onClick={() => pindahMenu('dashboard')} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
+          {/* ICON DASHBOARD / HOME - SEKARANG DIPENCET PASTI JALAN */}
+          <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
-          {/* ICON TOKO - KLIK LANGSUNG KELUAR LIST NAMA TOKO */}
           <button onClick={() => { setShowToko(!showToko); setShowProfile(false); setShowCalendar(false); setShowCalc(false) }} title={toko ? (toko.nama || toko.nama_toko || toko.name) : 'Pilih Toko'} style={{ padding: '8px 10px', borderRadius: 8, border: showToko ? '2px solid #2563eb' : '1px solid #ddd', background: showToko ? '#eef2ff' : '#fff', fontSize: 18, cursor: 'pointer' }}>🏪</button>
-          {/* PANEL PILIH TOKO - MUNCUL PAS ICON 🏪 DIPENCET */}
           {showToko && (
             <div style={{ position: 'absolute', top: 44, right: 0, width: 240, background: '#fff', borderRadius: 12, padding: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #eee', zIndex: 60 }}>
               <div style={{ fontSize: 12, fontWeight: 'bold', color: '#888', padding: '4px 8px' }}>PILIH TOKO</div>
@@ -195,7 +229,7 @@ export default function Home() {
               {tokos.map((t: any) => {
                 const aktif = String(t.id) === String(tokoId)
                 return (
-                  <button key={t.id} onClick={() => { setTokoId(t.id); setShowToko(false) }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 8px', borderRadius: 8, border: 'none', background: aktif ? '#eef2ff' : '#fff', color: aktif ? '#2563eb' : '#000', fontWeight: 'bold', textTransform: 'uppercase', textAlign: 'left', cursor: 'pointer' }}>
+                  <button key={t.id} onClick={() => pilihToko(t.id)} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 8px', borderRadius: 8, border: 'none', background: aktif ? '#eef2ff' : '#fff', color: aktif ? '#2563eb' : '#000', fontWeight: 'bold', textTransform: 'uppercase', textAlign: 'left', cursor: 'pointer' }}>
                     <span>{t.nama || t.nama_toko || t.name}</span>
                     {aktif && <span>✓</span>}
                   </button>
@@ -209,7 +243,6 @@ export default function Home() {
           <button onClick={() => { setShowProfile(true); setShowCalendar(false); setShowCalc(false); setShowToko(false) }} title="Profile" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#eef2ff', fontSize: 18, cursor: 'pointer' }}>👤</button>
         </div>
       </header>
-      {/* KLIK DI LUAR PANEL TOKO BUAT NUTUP */}
       {showToko && <div onClick={() => setShowToko(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />}
 
       {showProfile && (
@@ -280,7 +313,6 @@ export default function Home() {
         </div>
       )}
 
-      {/* KALKULATOR - TAMPILAN CERAH */}
       {showCalc && (
         <div onClick={() => setShowCalc(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
           <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#ffffff', borderRadius: 16, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #e5e7eb' }}>
@@ -288,7 +320,6 @@ export default function Home() {
               <b style={{ color: '#111827' }}>🧮 Kalkulator</b>
               <button onClick={() => setShowCalc(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
             </div>
-            {/* LAYAR CERAH - PUTIH / ABU MUDA, TULISAN HITAM */}
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 12px', textAlign: 'right', fontSize: 32, fontWeight: '900', color: '#111827', marginTop: 12, overflow: 'hidden', minHeight: 48 }}>{Number(calcDisplay).toLocaleString('id-ID', { maximumFractionDigits: 10 })}</div>
             {calcOp && <div style={{ textAlign: 'right', fontSize: 13, color: '#64748b', marginTop: 4 }}>{calcPrev} {calcOp}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 12 }}>
@@ -326,13 +357,13 @@ export default function Home() {
         </div>
       )}
 
-      {menu === 'dashboard' && <Dashboard user={user} tokoId={tokoId} toko={toko} onMenu={pindahMenu} />}
+      {menu === 'dashboard' && <Dashboard key={dashboardKey} user={user} tokoId={tokoId} toko={toko} onMenu={pindahMenu} />}
       {menu === 'transaksi' && <Transaksi user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'memo' && <Memo user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'laporan' && <LaporanInline tokoId={tokoId} toko={toko} />}
-      {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={setTokoId} />}
+      {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} />}
 
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
         <button onClick={() => pindahMenu('dashboard')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'dashboard' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏠<br />Dashboard</button>
