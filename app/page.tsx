@@ -1,5 +1,5 @@
 "use client"
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { supabase } from '../src/supabase'
 import Dashboard from '../src/screens/Dashboard'
 import Memo from '../src/screens/Memo'
@@ -22,10 +22,13 @@ export default function Home() {
   const [showCalc, setShowCalc] = useState(false)
   const [showToko, setShowToko] = useState(false)
   const [dashboardKey, setDashboardKey] = useState(0)
-  const [branding, setBranding] = useState({ logo: '🏪', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
+  // LOGO BISA GAMBAR UPLOAD (logoImg) ATAU EMOJI/HURUF (logo)
+  const [branding, setBranding] = useState({ logo: '🏪', logoImg: '', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
   const [editLogo, setEditLogo] = useState('🏪')
+  const [editLogoImg, setEditLogoImg] = useState('')
   const [editJudul, setEditJudul] = useState('Keuangan Toko')
   const [editKet, setEditKet] = useState('Kelola keuangan toko dengan mudah')
+  const fileLogoRef = useRef<any>(null)
   const [calBulan, setCalBulan] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [calTanggal, setCalTanggal] = useState(() => new Date().toISOString().slice(0, 10))
   const [memoDue, setMemoDue] = useState<string[]>([])
@@ -41,8 +44,9 @@ export default function Home() {
       const saved = localStorage.getItem('app_branding')
       if (saved) {
         const b = JSON.parse(saved)
-        setBranding(b)
-        setEditLogo(b.logo || '🏪'); setEditJudul(b.judul || 'Keuangan Toko'); setEditKet(b.keterangan || '')
+        const merged = { logo: '🏪', logoImg: '', judul: 'Keuangan Toko', keterangan: '', ...b }
+        setBranding(merged)
+        setEditLogo(merged.logo || '🏪'); setEditLogoImg(merged.logoImg || ''); setEditJudul(merged.judul || 'Keuangan Toko'); setEditKet(merged.keterangan || '')
       }
       const savedToko = localStorage.getItem('toko_terpilih')
       if (savedToko) setTokoId(savedToko)
@@ -141,7 +145,6 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // TOMBOL + DI HEADER - KIRIM EVENT KE DASHBOARD BIAR FORM TAMBAH TRANSAKSI KEBUKA
   function klikTambahHeader() {
     if (menu === 'dashboard') {
       window.dispatchEvent(new Event('dashboard-tambah-transaksi'))
@@ -150,12 +153,60 @@ export default function Home() {
     }
   }
 
+  // ===== LOGO UPLOAD GAMBAR =====
+  function uploadLogo(e: any) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) return alert('Pilih file gambar ya, Boss (JPG / PNG)')
+    if (file.size > 2 * 1024 * 1024) return alert('Gambarnya kegedean, Boss. Max 2MB aja.')
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        // KECILIN OTOMATIS BIAR NGGAK BERAT - MAX 512px
+        const max = 512
+        let w = img.width, h = img.height
+        if (w > max || h > max) {
+          const ratio = Math.min(max / w, max / h)
+          w = Math.round(w * ratio); h = Math.round(h * ratio)
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = w; canvas.height = h
+        const ctx = canvas.getContext('2d')
+        ctx?.drawImage(img, 0, 0, w, h)
+        const dataUrl = canvas.toDataURL('image/png')
+        setEditLogoImg(dataUrl)
+      }
+      img.src = String(reader.result)
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }
+  function hapusLogoImg() {
+    setEditLogoImg('')
+    if (fileLogoRef.current) fileLogoRef.current.value = ''
+  }
+
   function simpanBranding() {
-    const b = { logo: editLogo.trim() || '🏪', judul: editJudul.trim() || 'Keuangan Toko', keterangan: editKet.trim() }
+    const b = { logo: editLogo.trim() || '🏪', logoImg: editLogoImg || '', judul: editJudul.trim() || 'Keuangan Toko', keterangan: editKet.trim() }
     setBranding(b)
     try { localStorage.setItem('app_branding', JSON.stringify(b)) } catch {}
     alert('Tampilan login disimpan!')
     setShowProfile(false)
+  }
+
+  // KOMPONEN TAMPIL LOGO - KALAU ADA GAMBAR, TAMPIL GAMBAR, KALAU NGGAK ADA TAMPIL EMOJI
+  function TampilLogo({ size = 64, radius = 12 }: any) {
+    if (branding.logoImg) {
+      return <img src={branding.logoImg} alt="Logo" style={{ width: size, height: size, objectFit: 'contain', borderRadius: radius }} />
+    }
+    return <div style={{ fontSize: size * 0.8, lineHeight: 1 }}>{branding.logo}</div>
+  }
+  function TampilLogoEdit({ size = 64 }: any) {
+    if (editLogoImg) {
+      return <img src={editLogoImg} alt="Logo" style={{ width: size, height: size, objectFit: 'contain', borderRadius: 12 }} />
+    }
+    return <div style={{ fontSize: size * 0.8, lineHeight: 1 }}>{editLogo}</div>
   }
 
   function calcTekan(v: string) {
@@ -210,7 +261,7 @@ export default function Home() {
   if (!user) {
     return (
       <div style={{ maxWidth: 360, margin: '40px auto', padding: 16, textAlign: 'center' }}>
-        <div style={{ fontSize: 64 }}>{branding.logo}</div>
+        <TampilLogo size={72} />
         <h2 style={{ color: '#2563eb', margin: '8px 0 4px', textTransform: 'uppercase' }}>{branding.judul}</h2>
         <p style={{ color: '#666', fontSize: 13, margin: '0 0 16px' }}>{branding.keterangan}</p>
         <Login onLogin={handleLoginSuccess} onLoginSuccess={handleLoginSuccess} />
@@ -224,7 +275,6 @@ export default function Home() {
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
           <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
-          {/* TOMBOL + DI HEADER PALING ATAS - SEBELAH ICON DASHBOARD 🏠 */}
           <button onClick={klikTambahHeader} title="Tambah Transaksi" style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>+</button>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
@@ -254,17 +304,27 @@ export default function Home() {
 
       {showProfile && (
         <div onClick={() => setShowProfile(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
-          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
+          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 320, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b>Profile</b>
               <button onClick={() => setShowProfile(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
             </div>
             <div style={{ textAlign: 'center', margin: '12px 0' }}>
-              <div style={{ fontSize: 48 }}>{editLogo}</div>
-              <div style={{ fontWeight: 'bold', textTransform: 'uppercase' }}>{user?.nama || user?.username || user?.name || user?.email || 'ADMIN'}</div>
+              <TampilLogoEdit size={64} />
+              <div style={{ fontWeight: 'bold', textTransform: 'uppercase', marginTop: 4 }}>{user?.nama || user?.username || user?.name || user?.email || 'ADMIN'}</div>
               <div style={{ fontSize: 12, color: '#888' }}>{user?.email || ''}</div>
             </div>
             <b style={{ fontSize: 13 }}>Tampilan Login</b>
+            {/* UPLOAD GAMBAR LOGO */}
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 8 }}>Logo Gambar (upload)</label>
+            <input ref={fileLogoRef} type="file" accept="image/*" onChange={uploadLogo} style={{ display: 'none' }} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+              <button onClick={() => fileLogoRef.current?.click()} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>📷 {editLogoImg ? 'Ganti Gambar Logo' : 'Upload Gambar Logo'}</button>
+              {editLogoImg && (
+                <button onClick={hapusLogoImg} style={{ padding: 10, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕ Hapus Gambar</button>
+              )}
+            </div>
+            <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>JPG / PNG, max 2MB. Kalau ada gambar, gambar yang dipake. Kalau nggak ada, pake emoji di bawah.</div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 8 }}>Logo (emoji / huruf)</label>
             <input value={editLogo} onChange={e => setEditLogo(e.target.value)} placeholder="🏪" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 16, textAlign: 'center' }} />
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Judul Logo</label>
@@ -272,7 +332,7 @@ export default function Home() {
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Keterangan di bawahnya</label>
             <textarea value={editKet} onChange={e => setEditKet(e.target.value)} placeholder="Kelola keuangan toko dengan mudah" rows={2} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
             <div style={{ background: '#f3f4f6', borderRadius: 8, padding: 10, textAlign: 'center', marginTop: 8 }}>
-              <div style={{ fontSize: 32 }}>{editLogo}</div>
+              <TampilLogoEdit size={48} />
               <div style={{ fontWeight: 'bold', textTransform: 'uppercase', color: '#2563eb' }}>{editJudul}</div>
               <div style={{ fontSize: 12, color: '#666' }}>{editKet}</div>
               <div style={{ fontSize: 11, color: '#888' }}>↑ Preview di layar login</div>
@@ -374,7 +434,6 @@ export default function Home() {
       {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} onTokoChanged={loadTokos} />}
       {menu === 'kelolauser' && <KelolaUser user={user} tokoId={tokoId} toko={toko} />}
 
-      {/* FOOTER - DASHBOARD DIHAPUS, KATEGORI DI KIRI LAPORAN */}
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
         <button onClick={() => pindahMenu('transaksi')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'transaksi' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>💸<br />Transaksi</button>
         <button onClick={() => pindahMenu('memo')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'memo' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>📝<br />Memo</button>
