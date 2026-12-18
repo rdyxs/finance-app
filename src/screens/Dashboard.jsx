@@ -79,6 +79,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [filterHistori, setFilterHistori] = useState('semua')
   const [tampilanHistori, setTampilanHistori] = useState('daftar')
   const [periodeKategori, setPeriodeKategori] = useState('harian')
+  const [kategoriFilter, setKategoriFilter] = useState([])
   const [memos, setMemos] = useState([])
   const [selectedMemo, setSelectedMemo] = useState(null)
   const [editJudul, setEditJudul] = useState('')
@@ -461,16 +462,20 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       data[key] = (data[key] || 0) + j
     })
     const periodes = Array.from(periodeMap.entries()).sort((a, b) => String(a[0]).localeCompare(String(b[0])))
-    const katMasuk = Array.from(katMasukSet).sort()
-    const katKeluar = Array.from(katKeluarSet).sort()
+    const semuaKat = Array.from(new Set([...katMasukSet, ...katKeluarSet])).sort()
+    const katMasuk = Array.from(katMasukSet).sort().filter(k => kategoriFilter.length === 0 || kategoriFilter.includes(k))
+    const katKeluar = Array.from(katKeluarSet).sort().filter(k => kategoriFilter.length === 0 || kategoriFilter.includes(k))
     const get = (kat, pk, jenis) => data[kat + '||' + pk + '||' + jenis] || 0
     const totalMasukPer = periodes.map(([pk]) => katMasuk.reduce((s, k) => s + get(k, pk, 'masuk'), 0))
     const totalKeluarPer = periodes.map(([pk]) => katKeluar.reduce((s, k) => s + get(k, pk, 'keluar'), 0))
     const selisihPer = totalMasukPer.map((v, i) => v - totalKeluarPer[i])
     const totalMasukAll = totalMasukPer.reduce((s, v) => s + v, 0)
     const totalKeluarAll = totalKeluarPer.reduce((s, v) => s + v, 0)
-    return { periodes, katMasuk, katKeluar, get, totalMasukPer, totalKeluarPer, selisihPer, totalMasukAll, totalKeluarAll }
+    return { periodes, katMasuk, katKeluar, semuaKat, get, totalMasukPer, totalKeluarPer, selisihPer, totalMasukAll, totalKeluarAll }
   })()
+  function toggleKategoriFilter(kat) {
+    setKategoriFilter(prev => prev.includes(kat) ? prev.filter(k => k !== kat) : [...prev, kat])
+  }
 
   if (selectedAkun) {
     return (
@@ -495,16 +500,27 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
 
         {tampilanHistori === 'kategori' && (
-          <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-            {[
-              { v: 'harian', label: '📅 Hari' },
-              { v: 'mingguan', label: '📆 Minggu' },
-              { v: 'bulanan', label: '🗓️ Bulan' },
-              { v: 'tahunan', label: '📊 Tahun' },
-            ].map(p => (
-              <button key={p.v} onClick={() => setPeriodeKategori(p.v)} style={{ flex: 1, padding: '10px 4px', borderRadius: 8, border: 'none', background: periodeKategori === p.v ? '#2563eb' : '#f3f4f6', color: periodeKategori === p.v ? '#fff' : '#000', fontWeight: 'bold', fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}>{p.label}</button>
-            ))}
-          </div>
+          <>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+              {[
+                { v: 'harian', label: '📅 Hari' },
+                { v: 'mingguan', label: '📆 Minggu' },
+                { v: 'bulanan', label: '🗓️ Bulan' },
+                { v: 'tahunan', label: '📊 Tahun' },
+              ].map(p => (
+                <button key={p.v} onClick={() => setPeriodeKategori(p.v)} style={{ flex: 1, padding: '10px 4px', borderRadius: 8, border: 'none', background: periodeKategori === p.v ? '#2563eb' : '#f3f4f6', color: periodeKategori === p.v ? '#fff' : '#000', fontWeight: 'bold', fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}>{p.label}</button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 10, overflowX: 'auto', paddingBottom: 4, WebkitOverflowScrolling: 'touch' }}>
+              <button onClick={() => setKategoriFilter([])} style={{ flexShrink: 0, padding: '7px 12px', borderRadius: 999, border: kategoriFilter.length === 0 ? '2px solid #2563eb' : '1px solid #ddd', background: kategoriFilter.length === 0 ? '#2563eb' : '#fff', color: kategoriFilter.length === 0 ? '#fff' : '#000', fontWeight: 'bold', fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}>Semua Kategori</button>
+              {pivot.semuaKat.map(kat => {
+                const aktif = kategoriFilter.includes(kat)
+                return (
+                  <button key={kat} onClick={() => toggleKategoriFilter(kat)} style={{ flexShrink: 0, padding: '7px 12px', borderRadius: 999, border: aktif ? '2px solid #2563eb' : '1px solid #ddd', background: aktif ? '#dbeafe' : '#fff', color: aktif ? '#1e40af' : '#000', fontWeight: aktif ? 'bold' : 'normal', fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}>{aktif ? '✓ ' : ''}{kat}</button>
+                )
+              })}
+            </div>
+          </>
         )}
 
         {showFormTrx && (
@@ -617,13 +633,13 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
         {tampilanHistori === 'kategori' && (
           <div style={{ background: '#fff', borderRadius: 8, overflowX: 'auto', overflowY: 'hidden', border: '2px solid #000', WebkitOverflowScrolling: 'touch' }}>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, tableLayout: 'auto', minWidth: 0 }}>
+            <table style={{ width: 'max-content', minWidth: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, tableLayout: 'auto' }}>
               <thead><tr style={{ background: '#ffff00' }}>
                 <th style={{ padding: '7px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 3, background: '#ffff00', minWidth: 90, maxWidth: 110 }}>Kategori</th>
                 {pivot.periodes.map(([pk, label]) => (
-                  <th key={pk} style={{ padding: '7px 4px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', minWidth: 110 }}>{label}</th>
+                  <th key={pk} style={{ padding: '7px 4px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', minWidth: 118 }}>{label}</th>
                 ))}
-                <th style={{ padding: '7px 4px', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 3, background: '#ffff00', minWidth: 110 }}>Total</th>
+                <th style={{ padding: '7px 4px', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', minWidth: 130, background: '#ffff00' }}>Total</th>
               </tr></thead>
               <tbody>
                 {loadingHistori && <tr><td colSpan={pivot.periodes.length + 2} style={{ padding: 12, textAlign: 'center', color: '#888', borderBottom: '1px solid #000' }}>Loading...</td></tr>}
@@ -640,14 +656,14 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                             const v = pivot.get(kat, pk, 'masuk')
                             return <td key={pk} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '1px solid #000', textAlign: 'right', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>
                           })}
-                          <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: bg, minWidth: 110 }}>{total ? fmt(total) : '-'}</td>
+                          <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: bg, minWidth: 130 }}>{total ? fmt(total) : '-'}</td>
                         </tr>
                       )
                     })}
                     <tr style={{ background: '#dcfce7', fontWeight: 'bold' }}>
                       <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#dcfce7', minWidth: 90, maxWidth: 110 }}>Total Masuk</td>
                       {pivot.totalMasukPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: '#dcfce7', minWidth: 110 }}>{pivot.totalMasukAll ? fmt(pivot.totalMasukAll) : '-'}</td>
+                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#dcfce7', minWidth: 130 }}>{pivot.totalMasukAll ? fmt(pivot.totalMasukAll) : '-'}</td>
                     </tr>
                     {pivot.katKeluar.map((kat, idx) => {
                       const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'keluar'), 0)
@@ -659,19 +675,19 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                             const v = pivot.get(kat, pk, 'keluar')
                             return <td key={pk} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '1px solid #000', textAlign: 'right', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>
                           })}
-                          <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: bg, minWidth: 110 }}>{total ? fmt(total) : '-'}</td>
+                          <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: bg, minWidth: 130 }}>{total ? fmt(total) : '-'}</td>
                         </tr>
                       )
                     })}
                     <tr style={{ background: '#fee2e2', fontWeight: 'bold' }}>
                       <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#fee2e2', minWidth: 90, maxWidth: 110 }}>Total Keluar</td>
                       {pivot.totalKeluarPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: '#fee2e2', minWidth: 110 }}>{pivot.totalKeluarAll ? fmt(pivot.totalKeluarAll) : '-'}</td>
+                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#fee2e2', minWidth: 130 }}>{pivot.totalKeluarAll ? fmt(pivot.totalKeluarAll) : '-'}</td>
                     </tr>
                     <tr style={{ background: '#fef9c3', fontWeight: 'bold' }}>
                       <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#fef9c3', minWidth: 90, maxWidth: 110 }}>Selisih</td>
                       {pivot.selisihPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: '#fef9c3', minWidth: 110 }}>{fmt(pivot.totalMasukAll - pivot.totalKeluarAll)}</td>
+                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#fef9c3', minWidth: 130 }}>{fmt(pivot.totalMasukAll - pivot.totalKeluarAll)}</td>
                     </tr>
                   </>
                 )}
@@ -680,7 +696,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </div>
         )}
 
-        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Klik kartu / baris untuk Edit & Hapus. Urutan: tanggal baru paling atas. Tabel Kategori: geser ke kanan kalau tanggalnya banyak.</div>
+        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Geser tabel ke kanan sampai Total muncul. Pilih kategori di atas untuk filter. Klik kartu / baris untuk Edit & Hapus.</div>
       </div>
     )
   }
