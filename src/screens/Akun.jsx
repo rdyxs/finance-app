@@ -10,8 +10,6 @@ export default function Akun({ user, tokoId, toko }) {
   const [akuns, setAkuns] = useState([])
   const [saldoPerAkun, setSaldoPerAkun] = useState({})
   const [loading, setLoading] = useState(true)
-
-  // FORM TAMBAH / EDIT
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState(null)
   const [formNama, setFormNama] = useState('')
@@ -26,8 +24,6 @@ export default function Akun({ user, tokoId, toko }) {
     const { data: listAkun } = await supabase.from('akuns').select('*').eq('toko_id', tokoIdNum).order('nama', { ascending: true })
     const akunList = listAkun || []
     setAkuns(akunList)
-
-    // Hitung saldo per akun dari transaksis - sama kayak Dashboard
     const akunIds = akunList.map(a => a.id)
     let listTrx = []
     if (akunIds.length > 0) {
@@ -47,8 +43,7 @@ export default function Akun({ user, tokoId, toko }) {
     setSaldoPerAkun(saldoMap)
     setLoading(false)
   }
-
-  function bukaTambah() {
+    function bukaTambah() {
     setEditId(null)
     setFormNama('')
     setShowForm(true)
@@ -69,7 +64,7 @@ export default function Akun({ user, tokoId, toko }) {
   }
 
   async function simpanAkun(e) {
-    e?.preventDefault()
+    if (e) e.preventDefault()
     if (!formNama.trim()) return alert('Nama akun belum diisi')
     if (!tokoIdNum) return alert('Pilih toko dulu')
     if (editId) {
@@ -84,33 +79,31 @@ export default function Akun({ user, tokoId, toko }) {
   }
 
   async function hapusAkun(a) {
-    // Cek dulu ada transaksinya atau nggak
+    if (!a) return
     const { data: trx } = await supabase.from('transaksis').select('id').eq('akun_id', a.id).limit(1)
-    if (trx && trx.length > 0) return alert(`Akun "${a.nama}" tidak bisa dihapus karena sudah ada transaksinya.`)
-    if (!confirm(`Yakin hapus akun "${a.nama}"?`)) return
+    if (trx && trx.length > 0) return alert('Akun tidak bisa dihapus karena sudah ada transaksinya.')
+    if (!confirm('Yakin hapus akun ' + a.nama + '?')) return
     const { error } = await supabase.from('akuns').delete().eq('id', a.id).eq('toko_id', tokoIdNum)
     if (error) return alert(error.message)
+    tutupForm()
     load()
   }
 
-  const totalSaldo = akuns.reduce((sum, a) => sum + (Number(saldoPerAkun[a.id]) || 0), 0)
+  function hapusAkunEdit() {
+    const a = akuns.find(function(x) { return x.id === editId })
+    hapusAkun(a)
+  }
 
-  return (
+  const totalSaldo = akuns.reduce((sum, a) => sum + (Number(saldoPerAkun[a.id]) || 0), 0)
+    return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', paddingBottom: 100 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <div>
           <b style={{ fontSize: 18 }}>Daftar Akun</b>
-          <div style={{ fontSize: 13, color: '#666', marginTop: 2 }}>{toko?.nama || toko?.nama_toko || ''} • {akuns.length} akun</div>
+          <div style={{ fontSize: 13, color: '#666', marginTop: 2 }}>{toko ? (toko.nama || toko.nama_toko || '') : ''} - {akuns.length} akun</div>
         </div>
         <button onClick={bukaTambah} style={{ padding: '10px 16px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Akun</button>
       </div>
 
       {showForm && (
-        <form onSubmit={simpanAkun} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16, border: '2px solid #2563eb' }}>
-          <b>{editId ? 'Edit Akun' : 'Tambah Akun'}</b>
-          <b style={{ fontSize: 14 }}>Nama Akun</b>
-          <input autoFocus value={formNama} onChange={e => setFormNama(e.target.value)} placeholder="cth: 1 - Kas, 2 - BCA, 3 - BSI" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', fontSize: 14 }} />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
-            {editId && (
-              <button type="button" onClick={() => hapusAkun(akuns.find(x => x.id === editId))} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#dc2626', color:
+        <form onSubmit={simpanAkun} style={{ background: '#fff', padding: 16, borderRadius
