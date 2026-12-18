@@ -1,112 +1,232 @@
 "use client"
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabase'
 
-export default function Akun({ user, tokoId, toko }) {
-  const [list, setList] = useState([])
-  const [nama, setNama] = useState('')
-  const [keterangan, setKeterangan] = useState('')
-  const [editId, setEditId] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [showForm, setShowForm] = useState(false)
-
+// FULL AKUN + HISTORI PER KATEGORI + PERIODE HARIAN / MINGGUAN / BULANAN / TAHUNAN
+export default function Akun({ user, tokoId, toko }: any) {
   const tokoIdNum = tokoId ? Number(tokoId) : null
 
-  async function load() {
-    if (!tokoIdNum) { setList([]); setLoading(false); return }
-    setLoading(true)
-    const { data, error } = await supabase.from('akuns').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
-    if (error) { console.log(error); setList([]) } else { setList(data || []) }
-    setLoading(false)
-  }
-  useEffect(() => { load() }, [tokoId])
+  const [akuns, setAkuns] = useState<any[]>([])
+  const [kategoris, setKategoris] = useState<any[]>([])
+  const [trx, setTrx] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
 
-  function bukaTambah() { setEditId(null); setNama(''); setKeterangan(''); setShowForm(true) }
-  function bukaEdit(x) { setEditId(x.id); setNama(x.nama); setKeterangan(x.keterangan || ''); setShowForm(true) }
-  function tutupForm() { setShowForm(false); setEditId(null); setNama(''); setKeterangan('') }
+  // FILTER - SESUAI SCREENSHOT BOSS
+  const [akunId, setAkunId] = useState<any>('')
+  const [kategoriFilter, setKategoriFilter] = useState('semua')
+  const [tglMulai, setTglMulai] = useState(() => {
+    const d = new Date(); d.setDate(1)
+    return d.toISOString().slice(0, 10)
+  })
+  const [tglAkhir, setTglAkhir] = useState(() => new Date().toISOString().slice(0, 10))
 
-  async function simpan() {
-    if (!nama.trim()) return alert('Nama akun belum diisi')
-    if (!tokoIdNum) return alert('Pilih toko dulu')
-    if (editId) {
-      const { error } = await supabase.from('akuns').update({ nama: nama.trim(), keterangan: keterangan.trim() }).eq('id', editId).eq('toko_id', tokoIdNum)
-      if (error) return alert(error.message)
-    } else {
-      const { error } = await supabase.from('akuns').insert([{ nama: nama.trim(), keterangan: keterangan.trim(), toko_id: tokoIdNum }])
-      if (error) return alert(error.message)
+  // BARU - PERIODE
+  const [periode, setPeriode] = useState('harian') // harian | mingguan | bulanan | tahunan
+
+  // LOAD AKUN + KATEGORI
+  useEffect(() => {
+    async function loadMaster() {
+      if (!tokoIdNum) return
+      const { data: a } = await supabase.from('akuns').select('*').eq('toko_id', tokoIdNum).order('id')
+      setAkuns(a || [])
+      if ((a || []).length > 0 && !akunId) setAkunId(String(a[0].id))
+
+      const { data: k } = await supabase.from('kategoris').select('*').eq('toko_id', tokoIdNum).order('nama')
+      setKategoris(k || [])
     }
-    tutupForm(); load()
+    loadMaster()
+  }, [tokoId])
+
+  // LOAD TRANSAKSI UNTUK AKUN YANG DIPILIH
+  useEffect(() => {
+    async function loadTrx() {
+      if (!akunId) { setTrx([]); setLoading(false); return }
+      setLoading(true)
+      const { data } = await supabase.from('transaksis').select('*').eq('akun_id', Number(akunId)).order('tanggal', { ascending: false })
+      setTrx(data || [])
+      setLoading(false)
+    }
+    loadTrx()
+  }, [akunId])
+
+  const fmt = (n: number) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+  // LABEL TANGGAL SESUAI PERIODE
+  function labelPeriode(tanggalStr: string) {
+    if (!tanggalStr) return '-'
+    const d = new Date(tanggalStr + 'T00:00:00')
+    if (periode === 'harian') {
+      return d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    }
+    if (periode === 'mingguan') {
+      const senin = new Date(d)
+      const day = d.getDay() === 0 ? 7 : d.getDay()
+      senin.setDate(d.getDate() - (day - 1))
+      const minggu = new Date(senin); minggu.setDate(senin.getDate() + 6)
+      const f = (x: Date) => x.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })
+      return `${f(senin)} - ${f(minggu)} ${d.getFullYear()}`
+    }
+    if (periode === 'bulanan') {
+      return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+    }
+    return String(d.getFullYear())
   }
 
-  async function hapus(x) {
-    const { data: trx } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id,jenis').eq('akun_id', x.id)
-    const listTrx = trx || []
-    const jumlahTrx = listTrx.length
-    for (let i = 1; i <= 10; i++) {
-      const ok = confirm(`PERINGATAN ${i}/10 - HAPUS AKUN ${x.nama}\n\nAkun ${x.nama} punya ${jumlahTrx} transaksi di dalamnya.\n\nSemua transaksi di dalam ${x.nama} akan DIHAPUS TOTAL + akun ${x.nama} ikut terhapus.\nData yang sudah dihapus TIDAK BISA dikembalikan!\n\nKlik OK untuk lanjut ke peringatan ${i + 1}/10, atau Batal untuk BATALKAN SEMUA.`)
-      if (!ok) { alert('Hapus DIBATALKAN. Tidak ada yang dihapus.'); return }
+  function kunciPeriode(tanggalStr: string) {
+    if (!tanggalStr) return ''
+    const d = new Date(tanggalStr + 'T00:00:00')
+    if (periode === 'harian') return tanggalStr
+    if (periode === 'mingguan') {
+      const senin = new Date(d)
+      const day = d.getDay() === 0 ? 7 : d.getDay()
+      senin.setDate(d.getDate() - (day - 1))
+      return senin.toISOString().slice(0, 10)
     }
-    if (jumlahTrx > 0) {
-      const idsHapus = listTrx.map(t => t.id)
-      const pindahList = listTrx.filter(t => String(t.keterangan || '').startsWith('[Pindah Dana]'))
-      if (pindahList.length > 0) {
-        const { data: semua } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id').in('keterangan', pindahList.map(t => t.keterangan))
-        ;(semua || []).forEach(t => {
-          const cocok = pindahList.find(p => String(p.keterangan) === String(t.keterangan) && String(p.tanggal).slice(0, 10) === String(t.tanggal).slice(0, 10) && Number(p.jumlah) === Number(t.jumlah))
-          if (cocok && !idsHapus.includes(t.id)) idsHapus.push(t.id)
-        })
+    if (periode === 'bulanan') return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    return String(d.getFullYear())
+  }
+
+  // FILTER + GROUPING PERIODE + KATEGORI
+  const rows = useMemo(() => {
+    const filtered = trx.filter((t: any) => {
+      if (tglMulai && String(t.tanggal).slice(0, 10) < tglMulai) return false
+      if (tglAkhir && String(t.tanggal).slice(0, 10) > tglAkhir) return false
+      if (kategoriFilter !== 'semua' && String(t.kategori || t.kategori_id || '') !== String(kategoriFilter) && String(t.kategori_nama || '') !== String(kategoriFilter)) {
+        // fallback: kalau kategori disimpan sebagai nama, cek nama juga
+        if (String(t.kategori || '') !== String(kategoriFilter)) return false
       }
-      const { error: eTrx } = await supabase.from('transaksis').delete().in('id', idsHapus)
-      if (eTrx) return alert(eTrx.message)
-    }
-    const { error } = await supabase.from('akuns').delete().eq('id', x.id).eq('toko_id', tokoIdNum)
-    if (error) return alert(error.message)
-    alert(`Berhasil! Akun ${x.nama} + ${jumlahTrx} transaksi di dalamnya sudah dihapus semua.`)
-    load()
-  }
+      return true
+    })
+
+    const grouped: any = {}
+    filtered.forEach((t: any) => {
+      const tgl = String(t.tanggal || '').slice(0, 10)
+      const kat = t.kategori || t.kategori_nama || t.kategori_id || '-'
+      const key = kunciPeriode(tgl) + '||' + kat
+      if (!grouped[key]) {
+        grouped[key] = { periodeKey: kunciPeriode(tgl), periodeLabel: labelPeriode(tgl), kategori: kat, jumlah: 0, masuk: 0, keluar: 0 }
+      }
+      const val = Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0
+      grouped[key].jumlah += 1
+      if (String(t.jenis).toLowerCase() === 'masuk') grouped[key].masuk += val
+      else grouped[key].keluar += val
+    })
+
+    return Object.values(grouped).sort((a: any, b: any) => String(b.periodeKey).localeCompare(String(a.periodeKey)) || String(a.kategori).localeCompare(String(b.kategori)))
+  }, [trx, tglMulai, tglAkhir, kategoriFilter, periode])
+
+  const totalMasuk = rows.reduce((s: number, r: any) => s + r.masuk, 0)
+  const totalKeluar = rows.reduce((s: number, r: any) => s + r.keluar, 0)
+  const totalTrx = rows.reduce((s: number, r: any) => s + r.jumlah, 0)
+
+  const akunAktif = akuns.find((a: any) => String(a.id) === String(akunId))
 
   return (
-    <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <b style={{ color: '#2563eb', fontSize: 16 }}>Akun</b>
-        <button onClick={showForm && !editId ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && !editId ? 'Tutup' : '+ Tambah Akun'}</button>
+    <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', paddingBottom: 100 }}>
+      <b style={{ fontSize: 18 }}>Akun</b>
+      <div style={{ fontSize: 13, color: '#666', marginTop: 4 }}>
+        {akunAktif ? `${akunAktif.nama || akunAktif.nama_akun || 'Akun'} • Histori berdasarkan kategori` : 'Pilih akun dulu'}
       </div>
 
-      {showForm && (
-        <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-          <b style={{ fontSize: 14 }}>{editId ? 'Edit Akun' : 'Tambah Akun'}</b>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Nama Akun</label>
-          <input autoFocus value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama akun, misal: NEO" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Keterangan</label>
-          <input value={keterangan} onChange={e => setKeterangan(e.target.value)} placeholder="Keterangan akun, misal: Rekening Neo Commerce" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0 12px', boxSizing: 'border-box', fontSize: 14 }} onKeyDown={e => { if (e.key === 'Enter') simpan() }} />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
-            <button onClick={tutupForm} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+      {/* FILTER - SESUAI SCREENSHOT */}
+      <div style={{ background: '#fff', padding: 12, borderRadius: 12, marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>Tanggal Mulai</div>
+            <input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box' }} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>Tanggal Akhir</div>
+            <input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box' }} />
           </div>
         </div>
-      )}
 
-      <b style={{ fontSize: 14 }}>Daftar Akun {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
-      <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {loading && <div style={{ textAlign: 'center', color: '#888' }}>Loading...</div>}
-        {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada akun untuk toko ini. Klik + Tambah Akun.</div>}
-        {list.map(x => (
-          <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ minWidth: 0 }}>
-              {/* NAMA AKUN - BIRU, TEBAL */}
-              <b style={{ fontSize: 14, color: '#2563eb' }}>{x.nama}</b>
-              {/* KETERANGAN - SAMA UKURAN KAYAK NAMA, TEBAL, HITAM */}
-              {x.keterangan && <div style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>{x.keterangan}</div>}
-              {/* TANGGAL BUAT DIHAPUS */}
-            </div>
-            <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 8 }}>
-              <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
-              <button onClick={() => hapus(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
-            </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>Akun</div>
+            <select value={akunId} onChange={e => setAkunId(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd' }}>
+              {akuns.map((a: any) => (
+                <option key={a.id} value={String(a.id)}>{a.nama || a.nama_akun || `Akun ${a.id}`}</option>
+              ))}
+            </select>
           </div>
-        ))}
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>Kategori</div>
+            <select value={kategoriFilter} onChange={e => setKategoriFilter(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd' }}>
+              <option value="semua">Semua Kategori</option>
+              {kategoris.map((k: any) => (
+                <option key={k.id} value={String(k.nama || k.id)}>{k.nama}</option>
+              ))}
+              {/* Kategori yang cuma ada di transaksi tapi belum ada di master */}
+              {Array.from(new Set(trx.map((t: any) => t.kategori || t.kategori_nama).filter(Boolean))).filter((n: any) => !kategoris.find((k: any) => k.nama === n)).map((n: any) => (
+                <option key={'trx-' + n} value={String(n)}>{n}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* BARU - PILIHAN PERIODE */}
+        <div style={{ display: 'flex', gap: 6 }}>
+          {[
+            { v: 'harian', label: '📅 Per Hari' },
+            { v: 'mingguan', label: '📆 Per Minggu' },
+            { v: 'bulanan', label: '🗓️ Per Bulan' },
+            { v: 'tahunan', label: '📊 Per Tahun' },
+          ].map((p: any) => (
+            <button key={p.v} onClick={() => setPeriode(p.v)} style={{ flex: 1, padding: '10px 4px', borderRadius: 8, border: 'none', background: periode === p.v ? '#2563eb' : '#f3f4f6', color: periode === p.v ? '#fff' : '#000', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>{p.label}</button>
+          ))}
+        </div>
       </div>
-      <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Hapus akun akan menghapus semua transaksi di dalam akun itu (harus OK 10x peringatan).</div>
+
+      {/* RINGKASAN */}
+      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <div style={{ flex: 1, background: '#dcfce7', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Total Masuk</div><b>{fmt(totalMasuk)}</b></div>
+        <div style={{ flex: 1, background: '#fee2e2', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Total Keluar</div><b>{fmt(totalKeluar)}</b></div>
+        <div style={{ flex: 1, background: '#fef9c3', padding: 12, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11 }}>Selisih</div><b>{fmt(totalMasuk - totalKeluar)}</b></div>
+      </div>
+      <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>{totalTrx} transaksi • {rows.length} baris • Periode: {periode === 'harian' ? 'Per Hari' : periode === 'mingguan' ? 'Per Minggu' : periode === 'bulanan' ? 'Per Bulan' : 'Per Tahun'}</div>
+
+      {/* TABEL HISTORI */}
+      <div style={{ background: '#fff', borderRadius: 12, marginTop: 12, overflow: 'hidden' }}>
+        <div style={{ background: '#fef08a', padding: '12px 12px', fontWeight: 'bold', fontSize: 14 }}>Histori Akun berdasarkan Kategori</div>
+        {loading && <div style={{ padding: 16, textAlign: 'center', color: '#888' }}>Loading...</div>}
+        {!loading && rows.length === 0 && <div style={{ padding: 16, textAlign: 'center', color: '#888' }}>Tidak ada data untuk filter ini.</div>}
+        {!loading && rows.length > 0 && (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 560 }}>
+              <thead>
+                <tr style={{ background: '#f8fafc', textAlign: 'left' }}>
+                  <th style={{ padding: 10, borderBottom: '1px solid #eee' }}>Tanggal</th>
+                  <th style={{ padding: 10, borderBottom: '1px solid #eee' }}>Kategori</th>
+                  <th style={{ padding: 10, borderBottom: '1px solid #eee' }}>Jumlah Transaksi</th>
+                  <th style={{ padding: 10, borderBottom: '1px solid #eee' }}>Total Masuk</th>
+                  <th style={{ padding: 10, borderBottom: '1px solid #eee' }}>Total Keluar</th>
+                  <th style={{ padding: 10, borderBottom: '1px solid #eee' }}>Selisih</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r: any, i: number) => (
+                  <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: 10, fontWeight: 'bold', whiteSpace: 'nowrap' }}>{r.periodeLabel}</td>
+                    <td style={{ padding: 10 }}>{r.kategori}</td>
+                    <td style={{ padding: 10 }}>{r.jumlah}</td>
+                    <td style={{ padding: 10, color: '#16a34a' }}>{r.masuk ? fmt(r.masuk) : '-'}</td>
+                    <td style={{ padding: 10, color: '#dc2626' }}>{r.keluar ? fmt(r.keluar) : '-'}</td>
+                    <td style={{ padding: 10, fontWeight: 'bold' }}>{fmt(r.masuk - r.keluar)}</td>
+                  </tr>
+                ))}
+                <tr style={{ background: '#fef9c3', fontWeight: 'bold' }}>
+                  <td colSpan={2} style={{ padding: 10 }}>Total</td>
+                  <td style={{ padding: 10 }}>{totalTrx}</td>
+                  <td style={{ padding: 10 }}>{fmt(totalMasuk)}</td>
+                  <td style={{ padding: 10 }}>{fmt(totalKeluar)}</td>
+                  <td style={{ padding: 10 }}>{fmt(totalMasuk - totalKeluar)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
