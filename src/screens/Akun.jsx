@@ -106,4 +106,38 @@ export default function Akun({ user, tokoId, toko }) {
       </div>
 
       {showForm && (
-        <form onSubmit={simpanAkun} style={{ background: '#fff', padding: 16, borderRadius
+                <form onSubmit={simpanAkun} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16, border: '2px solid #2563eb' }}>
+          <b>{editId ? 'Edit Akun' : 'Tambah Akun'}</b>
+          <b style={{ fontSize: 14 }}>Nama Akun</b>
+          <input autoFocus value={formNama} onChange={e => setFormNama(e.target.value)} placeholder="cth: 1 - Kas, 2 - BCA, 3 - BSI" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', fontSize: 14 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            {editId ? <button type="button" onClick={hapusAkunEdit} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button> : null}
+            <button type="button" onClick={tutupForm} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+          </div>
+        </form>
+      )}
+
+      <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000' }}>
+        <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
+          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
+          <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>Saldo</div>
+        </div>
+        {loading && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Loading...</div>}
+        {!loading && akuns.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada akun untuk toko ini. Klik + Tambah Akun.</div>}
+        {akuns.map((a, i) => (
+          <div key={a.id} onClick={() => bukaEdit(a)} style={{ display: 'flex', background: i % 2 === 0 ? '#ffffff' : '#d9eefb', borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
+            <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold' }}>{a.nama} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
+            <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold', color: (Number(saldoPerAkun[a.id]) || 0) < 0 ? '#dc2626' : '#000' }}>{fmt(saldoPerAkun[a.id])}</div>
+          </div>
+        ))}
+        <div style={{ display: 'flex', background: '#ffff00', borderTop: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
+          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000', textAlign: 'right' }}>Jumlah Saldo</div>
+          <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>{fmt(totalSaldo)}</div>
+        </div>
+      </div>
+
+      <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Klik nama akun untuk Edit / Hapus. Akun yang sudah ada transaksinya tidak bisa dihapus.</div>
+    </div>
+  )
+}
