@@ -36,6 +36,7 @@ function parseIsiKeItems(raw) {
     return { nama: line, nominal: '' }
   })
 }
+// TANGGAL MERAH KALAU UDAH MASUK MASA PENGINGAT ATAU UDAH LEWAT JATUH TEMPO
 function isMerah(m) {
   const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
   if (!due) return false
@@ -157,7 +158,7 @@ export default function Memo({ user, tokoId, toko }) {
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
               <span style={{ fontSize: 13 }}>Ingatkan</span>
               <input type="number" min="1" max="365" value={ingatkanHari} onChange={e => setIngatkanHari(e.target.value)} style={{ width: 64, padding: 8, borderRadius: 6, border: '1px solid #ddd', textAlign: 'center', fontWeight: 'bold' }} />
-              <span style={{ fontSize: 13 }}>hari sebelum jatuh tempo</span>
+              <span style={{ fontSize: 13 }}>hari sebelumnya</span>
             </div>
           )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya</label>
@@ -194,14 +195,16 @@ export default function Memo({ user, tokoId, toko }) {
           return (
             <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div style={{ minWidth: 0 }}>
-                <b style={{ fontSize: 14, color: '#2563eb' }}>{judulMemo}</b>
+                {/* JUDUL: BIRU, TEBAL, KAPITAL SEMUA */}
+                <b style={{ fontSize: 14, color: '#2563eb', textTransform: 'uppercase' }}>{judulMemo}</b>
                 {lines.length > 0 && <div style={{ marginTop: 4 }}>{lines.map((line, idx) => <div key={idx} style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>• {labelItem(line)}</div>)}</div>}
+                {/* NOMINAL DI BAWAH ISI MEMO */}
+                {nilai(x) > 0 && <div style={{ fontSize: 13, fontWeight: 'bold', marginTop: 4 }}>Nominal: Rp {fmt(nilai(x))}</div>}
                 {dueX && <div style={{ fontSize: 12, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(dueX)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}{x.ingatkan ? ` • Ingatkan ${Number(x.ingatkan_hari ?? 3)} hari sebelumnya` : ''}</div>}
                 <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
               </div>
-              <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 8 }}>
-                {nilai(x) > 0 && <b style={{ fontSize: 14 }}>Rp {fmt(nilai(x))}</b>}
-                <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 4 }}>
+              <div style={{ flexShrink: 0, marginLeft: 8 }}>
+                <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                   <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
                   <button onClick={() => hapus(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
                 </div>
