@@ -117,7 +117,6 @@ export default function Home() {
     setShowProfile(false)
   }
 
-  // PINDAH MENU - KALAU KE DASHBOARD, RELOAD TOKO DULU BIAR TOKO BARU LANGSUNG MUNCUL
   async function pindahMenu(next: string) {
     if (next === 'dashboard') await loadTokos()
     setMenu(next)
@@ -130,7 +129,6 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // KLIK HOME 🏠 - RELOAD TOKO DULU, NGGAK USAH LOGOUT LAGI
   async function klikHome() {
     await loadTokos()
     setMenu('dashboard')
@@ -141,6 +139,15 @@ export default function Home() {
     setShowToko(false)
     setDashboardKey(k => k + 1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // TOMBOL + DI HEADER - KIRIM EVENT KE DASHBOARD BIAR FORM TAMBAH TRANSAKSI KEBUKA
+  function klikTambahHeader() {
+    if (menu === 'dashboard') {
+      window.dispatchEvent(new Event('dashboard-tambah-transaksi'))
+    } else {
+      pindahMenu('transaksi')
+    }
   }
 
   function simpanBranding() {
@@ -217,6 +224,8 @@ export default function Home() {
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
           <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
+          {/* TOMBOL + DI HEADER PALING ATAS - SEBELAH ICON DASHBOARD 🏠 */}
+          <button onClick={klikTambahHeader} title="Tambah Transaksi" style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>+</button>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
           <button onClick={() => { setShowToko(!showToko); setShowProfile(false); setShowCalendar(false); setShowCalc(false) }} title={toko ? (toko.nama || toko.nama_toko || toko.name) : 'Pilih Toko'} style={{ padding: '8px 10px', borderRadius: 8, border: showToko ? '2px solid #2563eb' : '1px solid #ddd', background: showToko ? '#eef2ff' : '#fff', fontSize: 18, cursor: 'pointer' }}>🏪</button>
