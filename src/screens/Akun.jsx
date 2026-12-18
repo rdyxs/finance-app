@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabase'
 
-// FULL AKUN + HISTORI PER KATEGORI + PERIODE HARIAN / MINGGUAN / BULANAN / TAHUNAN - VERSI JSX MURNI
+// FULL AKUN + HISTORI PER KATEGORI + PERIODE HARIAN / MINGGUAN / BULANAN / TAHUNAN
 export default function Akun({ user, tokoId, toko }) {
   const tokoIdNum = tokoId ? Number(tokoId) : null
 
@@ -91,9 +91,8 @@ export default function Akun({ user, tokoId, toko }) {
     const filtered = trx.filter((t) => {
       if (tglMulai && String(t.tanggal).slice(0, 10) < tglMulai) return false
       if (tglAkhir && String(t.tanggal).slice(0, 10) > tglAkhir) return false
-      if (kategoriFilter !== 'semua') {
-        const katTrx = String(t.kategori || t.kategori_nama || t.kategori_id || '')
-        if (katTrx !== String(kategoriFilter)) return false
+      if (kategoriFilter !== 'semua' && String(t.kategori || t.kategori_id || '') !== String(kategoriFilter) && String(t.kategori_nama || '') !== String(kategoriFilter)) {
+        if (String(t.kategori || '') !== String(kategoriFilter)) return false
       }
       return true
     })
@@ -164,7 +163,7 @@ export default function Akun({ user, tokoId, toko }) {
           </div>
         </div>
 
-        {/* BARU - PILIHAN PERIODE */}
+        {/* PILIHAN PERIODE */}
         <div style={{ display: 'flex', gap: 6 }}>
           {[
             { v: 'harian', label: '📅 Per Hari' },
@@ -215,17 +214,4 @@ export default function Akun({ user, tokoId, toko }) {
                   </tr>
                 ))}
                 <tr style={{ background: '#fef9c3', fontWeight: 'bold' }}>
-                  <td colSpan={2} style={{ padding: 10 }}>Total</td>
-                  <td style={{ padding: 10 }}>{totalTrx}</td>
-                  <td style={{ padding: 10 }}>{fmt(totalMasuk)}</td>
-                  <td style={{ padding: 10 }}>{fmt(totalKeluar)}</td>
-                  <td style={{ padding: 10 }}>{fmt(totalMasuk - totalKeluar)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
+                  <td col
