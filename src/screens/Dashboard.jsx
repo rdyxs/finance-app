@@ -367,7 +367,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     else if (selectedAkun) muatHistoriUntuk(selectedAkun)
     load()
   }
-  // HAPUS DARI FORM EDIT - DIANTARA SIMPAN & BATAL
   async function hapusTrxDariFormEdit() {
     const t = histori.find(x => String(x.id) === String(editTrxId))
     if (!t) { tutupFormTrx(); return }
@@ -403,8 +402,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (filterHistori === 'pindah') return isPindah(t)
     return true
   })
+  // SALDO JALAN DIHITUNG DARI LAMA KE BARU, BARU DIBALIK BUAT TAMPILAN (BARU PALING ATAS)
   let saldoJalan = saldoAwalHistori
-  const historiDenganSaldo = historiFilter.map(t => {
+  const historiDenganSaldoAsc = historiFilter.map(t => {
     const jumlah = nilai(t)
     const jenis = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
     const masuk = (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') ? jumlah : 0
@@ -412,6 +412,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     saldoJalan += masuk - keluar
     return { ...t, masuk, keluar, saldoJalan }
   })
+  const historiDenganSaldo = [...historiDenganSaldoAsc].reverse()
   const rekapKategori = (() => {
     const map = new Map()
     historiFilter.forEach(t => {
@@ -435,8 +436,8 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label><input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
         </div>
 
+        {/* TULISAN HISTORI AKUN DIHAPUS - TINGGAL 2 DROPDOWN */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
-          <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
           <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
             <option value="semua">Semua Akun</option>
             {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
@@ -482,7 +483,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             <input value={formJumlah} onChange={e => { if (/^[0-9.,]*$/.test(e.target.value)) setFormJumlah(formatKetik(e.target.value)) }} placeholder="0" inputMode="decimal" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', textAlign: 'right' }} />
             <b style={{ fontSize: 14 }}>Keterangan</b>
             <input value={formKet} onChange={e => setFormKet(e.target.value)} placeholder="Keterangan" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-            {/* SIMPAN - HAPUS - BATAL. HAPUS CUMA MUNCUL PAS EDIT */}
             <div style={{ display: 'flex', gap: 8 }}>
               <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
               {editTrxId && (
@@ -493,7 +493,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </form>
         )}
 
-        {/* ===== DEFAULT: DAFTAR TRANSAKSI - 3 BARIS, POJOK KANAN: JUMLAH LALU SISA SALDO 1 BARIS ===== */}
+        {/* ===== DEFAULT: DAFTAR TRANSAKSI - BARU PALING ATAS, TANPA TOMBOL EDIT/HAPUS DI KARTU ===== */}
         {tampilanHistori === 'daftar' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {loadingHistori && <div style={{ textAlign: 'center', color: '#888', padding: 12 }}>Loading...</div>}
@@ -511,14 +511,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                     <div style={{ fontSize: 14, fontWeight: 'bold', marginTop: 2 }}>{kat} • {ket}</div>
                     <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>{userUpdate} • {tglUpdate}</div>
                   </div>
-                  {/* POJOK KANAN: JUMLAH DI ATAS, SISA SALDO 1 BARIS DI BAWAHNYA, FONT DISAMAIN */}
+                  {/* POJOK KANAN: JUMLAH HIJAU/MERAH, SALDO: BIRU (WARNA BEDA), TANPA TOMBOL EDIT/HAPUS */}
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
                     <b style={{ fontSize: 15, color: isMasuk ? '#16a34a' : '#dc2626' }}>{isMasuk ? '+ ' : '- '}{fmt(nilai(t))}</b>
-                    <div style={{ fontSize: 15, fontWeight: 'bold', color: (Number(t.saldoJalan) || 0) < 0 ? '#dc2626' : '#16a34a', marginTop: 2, whiteSpace: 'nowrap' }}>Sisa Saldo {fmt(t.saldoJalan)}</div>
-                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end', marginTop: 4 }}>
-                      <button onClick={e => { e.stopPropagation(); bukaEditTrx(t) }} style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#eef2ff', fontWeight: 'bold', cursor: 'pointer', fontSize: 11 }}>Edit</button>
-                      <button onClick={e => { e.stopPropagation(); hapusTrx(t) }} style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer', fontSize: 11 }}>Hapus</button>
-                    </div>
+                    <div style={{ fontSize: 15, fontWeight: 'bold', color: '#2563eb', marginTop: 2, whiteSpace: 'nowrap' }}>Saldo: {fmt(t.saldoJalan)}</div>
                   </div>
                 </div>
               )
@@ -528,7 +524,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
         {tampilanHistori === 'rekening' && (
           <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 960 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
               <thead><tr style={{ background: '#ffff00' }}>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Masuk</th>
@@ -539,11 +535,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Kategori</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal Dibuat</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'center', whiteSpace: 'nowrap' }}>Aksi</th>
               </tr></thead>
               <tbody>
-                {loadingHistori && <tr><td colSpan={10} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Loading...</td></tr>}
-                {!loadingHistori && historiDenganSaldo.length === 0 && <tr><td colSpan={10} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
+                {loadingHistori && <tr><td colSpan={9} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Loading...</td></tr>}
+                {!loadingHistori && historiDenganSaldo.length === 0 && <tr><td colSpan={9} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
                 {historiDenganSaldo.map((t, i) => {
                   const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
                   return (
@@ -557,10 +552,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                       <td style={{ padding: '6px 8px', border: '1px solid #ddd' }}>{kat}</td>
                       <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{fmtTglJam(t.updated_at || t.created_at)}</td>
                       <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{t.updated_by || t.updated_user || t.created_by || '-'}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap', textAlign: 'center' }}>
-                        <button onClick={e => { e.stopPropagation(); bukaEditTrx(t) }} style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#eef2ff', fontWeight: 'bold', cursor: 'pointer', fontSize: 11, marginRight: 4 }}>Edit</button>
-                        <button onClick={e => { e.stopPropagation(); hapusTrx(t) }} style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer', fontSize: 11 }}>Hapus</button>
-                      </td>
                     </tr>
                   )
                 })}
@@ -596,7 +587,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </div>
         )}
 
-        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Klik baris / kartu untuk Edit. Pencet Hapus untuk hapus. Geser tabel ke kanan kalau di HP untuk lihat kolom Tanggal Dibuat & User.</div>
+        <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Klik kartu / baris untuk Edit & Hapus. Urutan: tanggal baru paling atas.</div>
       </div>
     )
   }
