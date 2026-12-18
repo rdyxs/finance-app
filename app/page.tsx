@@ -22,7 +22,6 @@ export default function Home() {
   const [showCalc, setShowCalc] = useState(false)
   const [showToko, setShowToko] = useState(false)
   const [dashboardKey, setDashboardKey] = useState(0)
-  // LOGO BISA GAMBAR UPLOAD (logoImg) ATAU EMOJI/HURUF (logo)
   const [branding, setBranding] = useState({ logo: '🏪', logoImg: '', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
   const [editLogo, setEditLogo] = useState('🏪')
   const [editLogoImg, setEditLogoImg] = useState('')
@@ -53,6 +52,34 @@ export default function Home() {
     } catch {}
     cekUser()
   }, [])
+
+  // ===== JUDUL + GAMBAR LOGO LANGSUNG DI SUDUT KIRI ATAS (TAB BROWSER) =====
+  useEffect(() => {
+    // 1. JUDUL TAB = JUDUL YANG BOSS SIMPAN
+    document.title = branding.judul || 'Keuangan Toko'
+    // 2. FAVICON (GAMBAR KECIL DI TAB) = GAMBAR LOGO YANG BOSS UPLOAD
+    let link = document.querySelector("link[rel~='icon']") as any
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = 'icon'
+      document.head.appendChild(link)
+    }
+    if (branding.logoImg) {
+      // KALAU LOGO GAMBAR, LANGSUNG PAKE GAMBAR ITU
+      link.href = branding.logoImg
+    } else {
+      // KALAU LOGO EMOJI, DIGAMBAR KE CANVAS JADI FAVICON
+      const canvas = document.createElement('canvas')
+      canvas.width = 64; canvas.height = 64
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.font = '52px serif'
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+        ctx.fillText(branding.logo || '🏪', 32, 34)
+      }
+      link.href = canvas.toDataURL('image/png')
+    }
+  }, [branding])
 
   useEffect(() => { if (tokoId) loadMemoDue() }, [tokoId])
 
@@ -153,7 +180,6 @@ export default function Home() {
     }
   }
 
-  // ===== LOGO UPLOAD GAMBAR =====
   function uploadLogo(e: any) {
     const file = e.target.files?.[0]
     if (!file) return
@@ -163,7 +189,6 @@ export default function Home() {
     reader.onload = () => {
       const img = new Image()
       img.onload = () => {
-        // KECILIN OTOMATIS BIAR NGGAK BERAT - MAX 512px
         const max = 512
         let w = img.width, h = img.height
         if (w > max || h > max) {
@@ -195,7 +220,6 @@ export default function Home() {
     setShowProfile(false)
   }
 
-  // KOMPONEN TAMPIL LOGO - KALAU ADA GAMBAR, TAMPIL GAMBAR, KALAU NGGAK ADA TAMPIL EMOJI
   function TampilLogo({ size = 64, radius = 12 }: any) {
     if (branding.logoImg) {
       return <img src={branding.logoImg} alt="Logo" style={{ width: size, height: size, objectFit: 'contain', borderRadius: radius }} />
@@ -272,10 +296,18 @@ export default function Home() {
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', paddingBottom: 70 }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
           <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
           <button onClick={klikTambahHeader} title="Tambah Transaksi" style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>+</button>
+          {/* LOGO + JUDUL DI SUDUT KIRI ATAS HEADER APP */}
+          <div onClick={klikHome} title="Ke Dashboard" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', marginLeft: 2 }}>
+            {branding.logoImg
+              ? <img src={branding.logoImg} alt="Logo" style={{ width: 32, height: 32, objectFit: 'contain', borderRadius: 6 }} />
+              : <span style={{ fontSize: 26, lineHeight: 1 }}>{branding.logo}</span>
+            }
+            <b style={{ fontSize: 13, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.1, maxWidth: 110, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{branding.judul}</b>
+          </div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
           <button onClick={() => { setShowToko(!showToko); setShowProfile(false); setShowCalendar(false); setShowCalc(false) }} title={toko ? (toko.nama || toko.nama_toko || toko.name) : 'Pilih Toko'} style={{ padding: '8px 10px', borderRadius: 8, border: showToko ? '2px solid #2563eb' : '1px solid #ddd', background: showToko ? '#eef2ff' : '#fff', fontSize: 18, cursor: 'pointer' }}>🏪</button>
@@ -315,7 +347,6 @@ export default function Home() {
               <div style={{ fontSize: 12, color: '#888' }}>{user?.email || ''}</div>
             </div>
             <b style={{ fontSize: 13 }}>Tampilan Login</b>
-            {/* UPLOAD GAMBAR LOGO */}
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 8 }}>Logo Gambar (upload)</label>
             <input ref={fileLogoRef} type="file" accept="image/*" onChange={uploadLogo} style={{ display: 'none' }} />
             <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
