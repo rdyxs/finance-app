@@ -21,6 +21,7 @@ function formatKetik(str) {
 }
 function fmt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
 function fmtID(n) { return (Number(n) || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) }
+function fmtTgl(s) { if (!s) return '-'; return new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
 function parseIsiKeItems(raw) {
   const lines = String(raw || '').split('\n').map(s => s.trim()).filter(Boolean)
   if (lines.length === 0) return [{ nama: '', nominal: '' }]
@@ -35,10 +36,33 @@ function parseIsiKeItems(raw) {
     return { nama: line, nominal: '' }
   })
 }
+function isMerah(m) {
+  const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
+  if (!due) return false
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const d = new Date(due + 'T00:00:00')
+  if (today.getTime() > d.getTime()) return true
+  if (m.ingatkan) {
+    const hari = Number(m.ingatkan_hari ?? m.remind_days ?? 3) || 3
+    const mulai = new Date(d); mulai.setDate(mulai.getDate() - hari)
+    if (today.getTime() >= mulai.getTime()) return true
+  }
+  return false
+}
+function sisaHari(m) {
+  const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
+  if (!due) return null
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const d = new Date(due + 'T00:00:00')
+  return Math.round((d.getTime() - today.getTime()) / 86400000)
+}
 
 export default function Memo({ user, tokoId, toko }) {
   const [list, setList] = useState([])
   const [judul, setJudul] = useState('')
+  const [due, setDue] = useState('')
+  const [ingatkan, setIngatkan] = useState(false)
+  const [ingatkanHari, setIngatkanHari] = useState(3)
   const [items, setItems] = useState([{ nama: '', nominal: '' }])
   const [editId, setEditId] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -69,14 +93,17 @@ export default function Memo({ user, tokoId, toko }) {
   }
   useEffect(() => { load() }, [tokoId])
 
-  function bukaTambah() { setEditId(null); setJudul(''); setItems([{ nama: '', nominal: '' }]); setShowForm(true) }
+  function bukaTambah() { setEditId(null); setJudul(''); setDue(''); setIngatkan(false); setIngatkanHari(3); setItems([{ nama: '', nominal: '' }]); setShowForm(true) }
   function bukaEdit(x) {
     setEditId(x.id)
     setJudul(x.judul || x.title || x.nama || '')
+    setDue(x.jatuh_tempo || x.tanggal_jatuh_tempo || x.due_date || '')
+    setIngatkan(!!x.ingatkan)
+    setIngatkanHari(Number(x.ingatkan_hari ?? x.remind_days ?? 3) || 3)
     setItems(parseIsiKeItems(x.keterangan || x.isi || x.deskripsi || x.content || ''))
     setShowForm(true)
   }
-  function tutupForm() { setShowForm(false); setEditId(null); setJudul(''); setItems([{ nama: '', nominal: '' }]) }
+  function tutupForm() { setShowForm(false); setEditId(null); setJudul(''); setDue(''); setIngatkan(false); setIngatkanHari(3); setItems([{ nama: '', nominal: '' }]) }
   function ubahItem(idx, key, val) {
     setItems(prev => prev.map((it, i) => {
       if (i !== idx) return it
@@ -93,7 +120,7 @@ export default function Memo({ user, tokoId, toko }) {
     if (bersih.length === 0) return alert('Isi minimal 1 barang')
     const keterangan = bersih.map(it => it.nominal > 0 ? `${it.nama} | ${fmtID(it.nominal)}` : it.nama).join('\n')
     const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
-    const payload = { judul: judul.trim(), keterangan, jumlah }
+    const payload = { judul: judul.trim(), keterangan, jumlah, jatuh_tempo: due || null, ingatkan, ingatkan_hari: Number(ingatkanHari) || 3 }
     if (editId) {
       const { error } = await supabase.from('memos').update(payload).eq('id', editId).eq('toko_id', tokoIdNum)
       if (error) return alert(error.message)
@@ -121,6 +148,18 @@ export default function Memo({ user, tokoId, toko }) {
           <b style={{ fontSize: 14 }}>{editId ? 'Edit Memo' : 'Tambah Memo'}</b>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Judul Memo</label>
           <input autoFocus value={judul} onChange={e => setJudul(e.target.value)} placeholder="Judul memo baru" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Tanggal Jatuh Tempo</label>
+          <input type="date" value={due} onChange={e => setDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 'bold', cursor: 'pointer', marginBottom: 4 }}>
+            <input type="checkbox" checked={ingatkan} onChange={e => setIngatkan(e.target.checked)} style={{ width: 18, height: 18 }} /> Diingatkan sebelum jatuh tempo
+          </label>
+          {ingatkan && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 13 }}>Ingatkan</span>
+              <input type="number" min="1" max="365" value={ingatkanHari} onChange={e => setIngatkanHari(e.target.value)} style={{ width: 64, padding: 8, borderRadius: 6, border: '1px solid #ddd', textAlign: 'center', fontWeight: 'bold' }} />
+              <span style={{ fontSize: 13 }}>hari sebelum jatuh tempo</span>
+            </div>
+          )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya</label>
           <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
             <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 32 }}></div>
@@ -149,11 +188,15 @@ export default function Memo({ user, tokoId, toko }) {
         {list.map(x => {
           const judulMemo = x.judul || x.title || x.nama || '-'
           const lines = isiList(x)
+          const dueX = x.jatuh_tempo || x.tanggal_jatuh_tempo || x.due_date
+          const merah = isMerah(x)
+          const sisa = sisaHari(x)
           return (
             <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div style={{ minWidth: 0 }}>
                 <b style={{ fontSize: 14, color: '#2563eb' }}>{judulMemo}</b>
                 {lines.length > 0 && <div style={{ marginTop: 4 }}>{lines.map((line, idx) => <div key={idx} style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>• {labelItem(line)}</div>)}</div>}
+                {dueX && <div style={{ fontSize: 12, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(dueX)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}{x.ingatkan ? ` • Ingatkan ${Number(x.ingatkan_hari ?? 3)} hari sebelumnya` : ''}</div>}
                 <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
               </div>
               <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: 8 }}>
