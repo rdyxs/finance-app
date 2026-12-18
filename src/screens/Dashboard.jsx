@@ -33,13 +33,14 @@ function parseIsiKeItems(raw) {
     return { nama: line, nominal: '' }
   })
 }
-function labelItem(line) {
+// PECAH ISI MEMO JADI 2 KOLOM: NAMA DI KIRI, NOMINAL DI KANAN - BIAR SEJAJAR SAMA TOTAL
+function pecahLine(line) {
   if (line.includes('|')) {
     const [nama, nom] = line.split('|')
     const n = parseNominal(nom || '')
-    return n > 0 ? `${(nama || '').trim()} : Rp ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : (nama || '').trim()
+    return { nama: (nama || '').trim(), nominal: n > 0 ? `Rp ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '' }
   }
-  return line
+  return { nama: line, nominal: '' }
 }
 function isiList(m) {
   const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
@@ -369,7 +370,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* ATAS - NAMA USER & TANGGAL JADI 1 BARIS, DIPISAH JARAK */}
       <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #000', padding: '12px 14px', marginBottom: 12 }}>
         <div style={{ fontSize: 19, fontWeight: '900', color: '#000', textTransform: 'uppercase', lineHeight: 1.2 }}>{namaToko}</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4, flexWrap: 'wrap' }}>
@@ -379,22 +379,23 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       </div>
 
+      {/* DAFTAR AKUN - FONT DISAMAIN 17px KAYAK ISI MEMO */}
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
-        <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
-          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
-          <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>Saldo</div>
+        <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 17 }}>
+          <div style={{ flex: 1, padding: '8px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
+          <div style={{ width: 150, padding: '8px 10px', textAlign: 'right' }}>Saldo</div>
         </div>
         {loading && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Loading...</div>}
         {!loading && akuns.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada akun untuk toko ini.</div>}
         {akuns.map((a, i) => (
-          <div key={a.id} onClick={() => bukaHistori(a)} style={{ display: 'flex', background: i % 2 === 0 ? '#ffffff' : '#d9eefb', borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
-            <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{a.nama}</div>
-            <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold', color: (Number(saldoPerAkun[a.id]) || 0) < 0 ? '#dc2626' : '#000' }}>{fmt(saldoPerAkun[a.id])}</div>
+          <div key={a.id} onClick={() => bukaHistori(a)} style={{ display: 'flex', background: i % 2 === 0 ? '#ffffff' : '#d9eefb', borderBottom: '1px solid #ddd', fontSize: 17, cursor: 'pointer' }}>
+            <div style={{ flex: 1, padding: '8px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{a.nama}</div>
+            <div style={{ width: 150, padding: '8px 10px', textAlign: 'right', fontWeight: 'bold', color: (Number(saldoPerAkun[a.id]) || 0) < 0 ? '#dc2626' : '#000' }}>{fmt(saldoPerAkun[a.id])}</div>
           </div>
         ))}
-        <div style={{ display: 'flex', background: '#ffff00', borderTop: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
-          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000', textAlign: 'right' }}>Jumlah Saldo</div>
-          <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>{fmt(totalSaldo)}</div>
+        <div style={{ display: 'flex', background: '#ffff00', borderTop: '1px solid #000', fontWeight: 'bold', fontSize: 17 }}>
+          <div style={{ flex: 1, padding: '8px 10px', borderRight: '1px solid #000', textAlign: 'right' }}>Jumlah Saldo</div>
+          <div style={{ width: 150, padding: '8px 10px', textAlign: 'right' }}>{fmt(totalSaldo)}</div>
         </div>
       </div>
 
@@ -512,9 +513,21 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                 <div style={{ minWidth: 0, flex: 1 }} onClick={() => bukaEditMemo(m)}>
                   <div style={{ fontWeight: 'bold', fontSize: 18, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{m.judul || m.title || m.nama || '-'}</div>
-                  {/* ISI MEMO - FONT DIBESARIN JADI 17px BIAR KE BACA */}
-                  {lines.map((line, idx) => <div key={idx} style={{ fontSize: 17, lineHeight: 1.6, color: '#111', fontWeight: '600' }}>• {labelItem(line)}</div>)}
-                  <div style={{ fontSize: 17, fontWeight: 'bold', marginTop: 4 }}>Total: Rp {fmt(nilai(m))}</div>
+                  {/* ISI MEMO - NOMINAL SEJAJAR 1 KOLOM SAMA TOTAL */}
+                  {lines.map((line, idx) => {
+                    const p = pecahLine(line)
+                    return (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 17, lineHeight: 1.6, color: '#111', fontWeight: '600' }}>
+                        <span style={{ flex: 1, minWidth: 0 }}>• {p.nama}</span>
+                        {p.nominal && <span style={{ minWidth: 160, textAlign: 'right', whiteSpace: 'nowrap' }}>{p.nominal}</span>}
+                      </div>
+                    )
+                  })}
+                  {/* TOTAL - KOLOM NOMINALNYA SAMA PERSIS KAYAK DI ATAS */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 17, fontWeight: 'bold', marginTop: 4, borderTop: '1px dashed #ccc', paddingTop: 4 }}>
+                    <span style={{ flex: 1 }}>Total:</span>
+                    <span style={{ minWidth: 160, textAlign: 'right', whiteSpace: 'nowrap' }}>Rp {fmt(nilai(m))}</span>
+                  </div>
                   {due && <div style={{ fontSize: 14, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(due)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}</div>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0, alignItems: 'center' }}>
