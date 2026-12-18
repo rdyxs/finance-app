@@ -13,7 +13,6 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
   const [editNama, setEditNama] = useState('')
   const [editUsers, setEditUsers] = useState([])
 
-  // PARSE USER AKSES - BISA STRING "admin, lokong" / ARRAY / JSON
   function parseUsers(t) {
     const raw = t.users ?? t.user_akses ?? t.allowed_users ?? t.akses_user ?? ''
     if (!raw) return []
@@ -25,35 +24,63 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
     }
     return []
   }
-  function usersKeString(arr) {
-    return (arr || []).join(', ')
-  }
+  function usersKeString(arr) { return (arr || []).join(', ') }
   function namaUser(u) {
-    return u.username || u.nama || u.name || u.email || String(u.id)
+    if (typeof u === 'string') return u
+    return u.username || u.user || u.nama || u.name || u.email || String(u.id || '')
   }
 
+  // LOAD USER DARI SEMUA SUMBER YANG MUNGKIN - BIAR NGGAK CUMA ADMIN
   async function loadUsers() {
-    // COBA AMBIL DARI TABEL users
-    let users = []
-    const { data, error } = await supabase.from('users').select('*').order('username', { ascending: true })
-    if (!error && data && data.length > 0) {
-      users = data
-    } else {
-      // FALLBACK: COBA TABEL user (SINGULAR)
-      const r2 = await supabase.from('user').select('*')
-      if (!r2.error && r2.data && r2.data.length > 0) users = r2.data
+    const gabung = new Map() // key = username lowercase, value = object user
+    function tambah(arr) {
+      ;(arr || []).forEach(u => {
+        const nama = namaUser(u)
+        if (!nama) return
+        const key = nama.toLowerCase()
+        if (!gabung.has(key)) gabung.set(key, typeof u === 'string' ? { username: nama } : { ...u, username: nama })
+      })
     }
-    // FALLBACK TERAKHIR: AMBIL DARI USER YANG UDAH PERNAH DITULIS DI TOKO-Toko SEBELUMNYA
-    if (users.length === 0) {
-      const { data: tokos } = await supabase.from('tokos').select('users,user_akses,allowed_users')
-      const setUser = new Set()
-      ;(tokos || []).forEach(t => parseUsers(t).forEach(u => setUser.add(u)))
-      // + USER YANG LAGI LOGIN
-      if (user) setUser.add(namaUser(user))
-      users = Array.from(setUser).map(u => ({ username: u }))
-    }
-    setAllUsers(users)
-    return users
+
+    // 1. COBA TABEL users
+    try { const r = await supabase.from('users').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
+    // 2. COBA TABEL user (SINGULAR - INI YANG DIPAKE KELOLA USER BIASANYA)
+    try { const r = await supabase.from('user').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
+    // 3. COBA TABEL pengguna
+    try { const r = await supabase.from('pengguna').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
+    // 4. COBA TABEL profiles
+    try { const r = await supabase.from('profiles').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
+    // 5. COBA TABEL akun_user / user_toko
+    try { const r = await supabase.from('akun_user').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
+    try { const r = await supabase.from('user_toko').select('*'); if (!r.error && r.data) tambah(r.data) } catch {}
+
+    // 6. DARI TRANSAKSI - created_by / updated_by / updated_user (PASTI ADA LOPOO, LOKONG, DLL DISINI)
+    try {
+      const r = await supabase.from('transaksis').select('created_by,updated_by,updated_user').limit(1000)
+      if (!r.error && r.data) {
+        r.data.forEach(t => {
+          if (t.created_by) tambah([{ username: String(t.created_by) }])
+          if (t.updated_by) tambah([{ username: String(t.updated_by) }])
+          if (t.updated_user) tambah([{ username: String(t.updated_user) }])
+        })
+      }
+    } catch {}
+
+    // 7. DARI TOKO-Toko LAMA - KOLOM users-NYA
+    try {
+      const r = await supabase.from('tokos').select('users,user_akses,allowed_users')
+      if (!r.error && r.data) {
+        r.data.forEach(t => parseUsers(t).forEach(u => tambah([{ username: u }])))
+      }
+    } catch {}
+
+    // 8. USER YANG LAGI LOGIN - BIAR NGGAK HILANG
+    if (user) tambah([{ username: namaUser(user), nama: user?.nama, email: user?.email }])
+
+    const hasil = Array.from(gabung.values()).sort((a, b) => namaUser(a).localeCompare(namaUser(b)))
+    console.log('USER KETEMU:', hasil.map(u => namaUser(u)))
+    setAllUsers(hasil)
+    return hasil
   }
 
   async function load() {
@@ -61,18 +88,13 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
     const { data, error } = await supabase.from('tokos').select('*').order('created_at', { ascending: false })
     if (!error) setList(data || [])
     setLoading(false)
-    // KALAU BELUM ADA LIST USER, LOAD SEKARANG
-    if (allUsers.length === 0) loadUsers()
   }
 
   useEffect(() => { load(); loadUsers() }, [])
 
   function toggleUser(username, checked, isEdit) {
-    if (isEdit) {
-      setEditUsers(prev => checked ? [...prev, username] : prev.filter(x => x !== username))
-    } else {
-      setSelectedUsers(prev => checked ? [...prev, username] : prev.filter(x => x !== username))
-    }
+    if (isEdit) setEditUsers(prev => checked ? [...prev, username] : prev.filter(x => x !== username))
+    else setSelectedUsers(prev => checked ? [...prev, username] : prev.filter(x => x !== username))
   }
   function pilihSemua(isEdit) {
     const semua = allUsers.map(u => namaUser(u))
@@ -86,12 +108,13 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
 
   function bukaTambah() {
     setEditId(null); setNama(''); setSelectedUsers([])
-    // DEFAULT: USER YANG LAGI LOGIN KECEK OTOMATIS, BIAR NGGAK KELOCK SENDIRI
     if (user) {
       const me = namaUser(user)
       if (me) setSelectedUsers([me])
     }
     setShowForm(true)
+    // RELOAD USER LAGI PAS BUKA FORM - BIAR PASTI LENGKAP
+    loadUsers()
   }
   function tutupForm() {
     setShowForm(false); setEditId(null); setNama(''); setSelectedUsers([]); setEditNama(''); setEditUsers([])
@@ -99,23 +122,17 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
 
   async function simpanTambah() {
     if (!nama.trim()) return alert('Nama toko belum diisi')
-    // SIMPAN USER AKSES JADI STRING "admin, lokong" - BIAR COMPATIBLE SAMA TAMPILAN LAMA "User: ..."
     const usersStr = usersKeString(selectedUsers)
-    // COBA SIMPAN KE KOLOM users, KALAU KOLOMNYA NGGAK ADA, COBA user_akses
-    let payload = { nama: nama.trim(), users: usersStr, user_akses: usersStr }
-    let { error } = await supabase.from('tokos').insert([payload])
+    let { error } = await supabase.from('tokos').insert([{ nama: nama.trim(), users: usersStr, user_akses: usersStr }])
     if (error) {
-      // RETRY CUMA NAMA + users
       const r2 = await supabase.from('tokos').insert([{ nama: nama.trim(), users: usersStr }])
       if (r2.error) {
-        // RETRY TERAKHIR CUMA NAMA AJA (BIAR NGGAK GAGAL TOTAL)
         const r3 = await supabase.from('tokos').insert([{ nama: nama.trim() }])
         if (r3.error) return alert(r3.error.message)
       }
     }
     tutupForm()
     await load()
-    // KASIH TAU PAGE.TSX BIAR DAFTAR TOKO DI HEADER LANGSUNG UPDATE
     if (onTokoChanged) onTokoChanged()
     alert('Toko baru tersimpan!')
   }
@@ -125,6 +142,7 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
     setEditNama(t.nama || t.nama_toko || t.name || '')
     setEditUsers(parseUsers(t))
     setShowForm(true)
+    loadUsers()
   }
 
   async function simpanEdit() {
@@ -153,11 +171,7 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
 
   async function toggleAktif(t) {
     const baru = !(t.aktif ?? t.is_active ?? true)
-    const { error } = await supabase.from('tokos').update({ aktif: baru, is_active: baru }).eq('id', t.id)
-    if (error) {
-      // KALAU NGGAK ADA KOLOM aktif, SKIP AJA
-      console.log(error)
-    }
+    await supabase.from('tokos').update({ aktif: baru, is_active: baru }).eq('id', t.id)
     await load()
     if (onTokoChanged) onTokoChanged()
   }
@@ -186,15 +200,15 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
             style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }}
           />
 
-          {/* INPUT USER YANG BISA AKSES - BARU */}
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>User yang bisa akses toko ini</label>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>User yang bisa akses toko ini ({allUsers.length} user)</label>
           <div style={{ fontSize: 12, color: '#888', marginBottom: 6 }}>Centang user yang boleh lihat & pakai toko ini. Kosong = semua user bisa akses.</div>
           <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
             <button onClick={() => pilihSemua(!!editId)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>Pilih Semua</button>
             <button onClick={() => hapusSemua(!!editId)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>Hapus Semua</button>
+            <button onClick={loadUsers} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>🔄 Refresh User</button>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto', border: '1px solid #eee', borderRadius: 8, padding: 8, background: '#f9fafb' }}>
-            {allUsers.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada data user. User akan diambil dari tabel users.</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto', border: '1px solid #eee', borderRadius: 8, padding: 8, background: '#f9fafb' }}>
+            {allUsers.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Lagi load user... Kalau tetep kosong, pencet 🔄 Refresh User.</div>}
             {allUsers.map((u, idx) => {
               const uname = namaUser(u)
               const cek = editId ? editUsers.includes(uname) : selectedUsers.includes(uname)
@@ -235,7 +249,8 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
                   <b style={{ fontSize: 15, textTransform: 'uppercase' }}>{namaToko}</b>
                   <div style={{ fontSize: 12, color: aktif ? '#16a34a' : '#888', fontWeight: 'bold' }}>• {aktif ? 'Aktif' : 'Nonaktif'}</div>
                   <div style={{ fontSize: 12, color: '#888' }}>{fmtTgl(t.created_at)}</div>
-                  <div style={{ fontSize: 12, color: '#2563eb' }}>User: {usersToko.length > 0 ? usersToko.join(', ') : 'Semua user'}</div>
+                  {/* KALAU KOSONG = TOKO LAMA, BELUM DISET - MAKANYA TAMPIL "Semua user" */}
+                  <div style={{ fontSize: 12, color: '#2563eb' }}>User: {usersToko.length > 0 ? usersToko.join(', ') : 'Semua user (belum diset)'}</div>
                   {isPilih && <div style={{ fontSize: 12, color: '#2563eb', fontWeight: 'bold' }}>✓ Sedang dipilih</div>}
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
