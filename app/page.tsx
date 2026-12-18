@@ -1,174 +1,153 @@
 "use client"
-import { useState, useEffect, useRef } from 'react'
-import { supabase } from '../src/supabase'
-import Login from '../src/screens/Login'
-import Dashboard from '../src/screens/Dashboard'
-import Transaksi from '../src/screens/Transaksi'
-import Akun from '../src/screens/Akun'
-import Kategori from '../src/screens/Kategori'
-import Memo from '../src/screens/Memo'
-import KelolaToko from '../src/screens/KelolaToko'
-import KelolaUser from '../src/screens/KelolaUser'
-
-const ALL_MENUS = [
-  { id: 'dashboard', label: '🏠 Dashboard' },
-  { id: 'transaksi', label: '🧾 Transaksi' },
-  { id: 'memo', label: '📝 Memo' },
-  { id: 'akun', label: '💳 Akun' },
-  { id: 'kategori', label: '📂 Kategori' },
-  { id: 'toko', label: '🏪 Kelola Toko' },
-  { id: 'user', label: '👥 Kelola User' },
-]
+import { useState, useEffect } from 'react'
+import { supabase } from './supabase'
+import Dashboard from './screens/Dashboard'
+import Memo from './screens/Memo'
+import Transaksi from './screens/Transaksi'
+import Akun from './screens/Akun'
+import Kategori from './screens/Kategori'
+import Laporan from './screens/Laporan'
+import Toko from './screens/Toko'
 
 export default function Home() {
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState<any>(null)
+  const [loadingUser, setLoadingUser] = useState(true)
+  const [tokos, setTokos] = useState<any[]>([])
+  const [tokoId, setTokoId] = useState<any>(null)
   const [menu, setMenu] = useState('dashboard')
-  const [loading, setLoading] = useState(true)
-  const [tokos, setTokos] = useState([])
-  const [tokoAktif, setTokoAktif] = useState('')
-  const [showMenu, setShowMenu] = useState(false)
-  const [showLogout, setShowLogout] = useState(false)
-  const [dashKey, setDashKey] = useState(0)
-  const [transaksiAutoOpen, setTransaksiAutoOpen] = useState(false)
-  const menuRef = useRef(menu)
-  menuRef.current = menu
+  const [showSidebar, setShowSidebar] = useState(false)
 
-  useEffect(() => {
-    const s = localStorage.getItem('finance_user')
-    if (s) { try { setUser(JSON.parse(s)) } catch {} }
-    const t = localStorage.getItem('finance_toko')
-    if (t) setTokoAktif(t)
-    setLoading(false)
-  }, [])
+  const toko = tokos.find(t => String(t.id) === String(tokoId)) || null
 
-  useEffect(() => {
-    if (!user) return
-    window.history.pushState({ app: true }, '')
-    function handleBack(e) {
-      e.preventDefault()
-      if (showLogout) { setShowLogout(false); window.history.pushState({ app: true }, ''); return }
-      if (menuRef.current !== 'dashboard') {
-        setMenu('dashboard')
-        setShowMenu(false)
-        window.history.pushState({ app: true }, '')
-        return
-      }
-      setShowLogout(true)
-      window.history.pushState({ app: true }, '')
+  useEffect(() => { cekUser() }, [])
+
+  async function cekUser() {
+    const { data } = await supabase.auth.getUser()
+    if (data?.user) {
+      setUser(data.user)
+      loadTokos()
+    } else {
+      setLoadingUser(false)
     }
-    window.addEventListener('popstate', handleBack)
-    return () => window.removeEventListener('popstate', handleBack)
-  }, [user, showLogout])
-
-  useEffect(() => {
-    function handleBeforeUnload(e) {
-      if (!user) return
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [user])
-
-  useEffect(() => {
-    if (!user) return
-    async function loadTokos() {
-      let r = await supabase.from('tokos').select('*').order('created_at', { ascending: false })
-      if (r.error) {
-        const r2 = await supabase.from('toko').select('*').order('created_at', { ascending: false })
-        r = r2
-      }
-      let list = r.data || []
-      list = list.filter(x => x.is_active !== false)
-      if (user.allowed_tokos && user.allowed_tokos.length > 0) {
-        list = list.filter(x => user.allowed_tokos.map(v => String(v)).includes(String(x.id)))
-      }
-      setTokos(list)
-      if (!tokoAktif && list.length > 0) {
-        setTokoAktif(String(list[0].id))
-        localStorage.setItem('finance_toko', String(list[0].id))
-      }
-    }
-    loadTokos()
-  }, [user])
-
-  function handleLogout() { setShowLogout(true) }
-  function confirmLogout() {
-    setShowLogout(false)
-    setUser(null); setMenu('dashboard'); localStorage.removeItem('finance_user')
-  }
-  function gantiToko(id) { setTokoAktif(id); localStorage.setItem('finance_toko', id) }
-  function keDashboard() { setMenu('dashboard'); setShowMenu(false); setDashKey(k => k + 1) }
-  function navigate(m) {
-    if (m === 'transaksi') setTransaksiAutoOpen(true)
-    setMenu(m); setShowMenu(false)
   }
 
-  if (loading) return <div style={{ padding: 20, textAlign: 'center' }}>Loading...</div>
-  if (!user) return <Login onLogin={(u) => setUser(u)} />
-
-  const can = (m) => {
-    if (m === 'dashboard') return true
-    const a = user.allowed_menus
-    if (!a) return false
-    if (Array.isArray(a)) return a.includes(m)
-    return !!(a[m] && a[m].includes('read'))
+  async function loadTokos() {
+    const { data } = await supabase.from('tokos').select('*').order('nama', { ascending: true })
+    const list = data || []
+    setTokos(list)
+    if (list.length > 0 && !tokoId) setTokoId(list[0].id)
+    setLoadingUser(false)
   }
-  const menuAkses = ALL_MENUS.filter(m => can(m.id))
-  const tokoObj = tokos.find(x => String(x.id) === String(tokoAktif))
+
+  async function logout() {
+    if (!confirm('Yakin logout?')) return
+    await supabase.auth.signOut()
+    setUser(null)
+    setMenu('dashboard')
+  }
+
+  function pindahMenu(next: string) {
+    setMenu(next)
+    setShowSidebar(false)
+    window.scrollTo({ top: 0 })
+  }
+
+  if (loadingUser) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', fontSize: 14, color: '#888' }}>
+        Loading...
+      </div>
+    )
+  }
+
+  if (!user) {
+    return (
+      <div style={{ maxWidth: 360, margin: '60px auto', padding: 16 }}>
+        <h2 style={{ textAlign: 'center', color: '#2563eb' }}>Login</h2>
+        <LoginForm onLogin={cekUser} />
+      </div>
+    )
+  }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f3f4f6', overflowX: 'hidden' }}>
-      <div style={{ background: '#fff', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, gap: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', flexWrap: 'nowrap' }}>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, position: 'relative' }}>
-          <div style={{ position: 'relative', flexShrink: 0 }}>
-            <button title="Menu" onClick={() => setShowMenu(!showMenu)} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', fontSize: 18, lineHeight: 1 }}>☰</button>
-            {showMenu && (
-              <div style={{ position: 'absolute', left: 0, top: '115%', background: '#fff', border: '1px solid #eee', borderRadius: 10, boxShadow: '0 6px 20px rgba(0,0,0,0.15)', minWidth: 180, overflow: 'hidden', zIndex: 110 }}>
-                {menuAkses.map(m => (
-                  <button key={m.id} onClick={() => navigate(m.id)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 'none', background: menu === m.id ? '#eef2ff' : '#fff', fontWeight: menu === m.id ? 'bold' : 'normal', cursor: 'pointer' }}>{m.label}</button>
-                ))}
-              </div>
-            )}
-          </div>
-          <button title="Dashboard" onClick={keDashboard} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#facc15', color: '#422006', fontWeight: 'bold', fontSize: 18, lineHeight: 1, flexShrink: 0 }}>🏠</button>
+    <div style={{ minHeight: '100vh', background: '#f3f4f6', paddingBottom: 70 }}>
+      {/* HEADER PALING ATAS - NAMA USER DIHAPUS, TINGGAL MENU + HOME + PILIH TOKO */}
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
+          <button onClick={() => pindahMenu('dashboard')} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
         </div>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end', minWidth: 0 }}>
-          <select value={tokoAktif} onChange={e => gantiToko(e.target.value)} style={{ padding: '8px 6px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: '800', fontSize: 13, maxWidth: 110, cursor: 'pointer', textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-            {tokos.length === 0 && <option value="">Pilih Toko</option>}
-            {tokos.map(t => (
-              <option key={t.id} value={t.id}>{t.nama || t.nama_toko || t.name}</option>
-            ))}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <select value={tokoId || ''} onChange={e => setTokoId(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', maxWidth: 180 }}>
+            {tokos.length === 0 && <option value="">Belum ada toko</option>}
+            {tokos.map(t => <option key={t.id} value={t.id}>{t.nama || t.nama_toko || t.name}</option>)}
           </select>
-          <button title="Logout" onClick={handleLogout} style={{ width: 38, height: 38, borderRadius: 8, border: 'none', background: '#fee', fontSize: 18, lineHeight: 1, flexShrink: 0 }}>🔓</button>
-          <b style={{ fontSize: 13, maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{user.nama}</b>
+          {/* NAMA USER DIHAPUS DARI SINI - PINDAH KE ATAS DAFTAR AKUN DI DASHBOARD */}
         </div>
-      </div>
+      </header>
 
-      <div style={{ height: 56 }} />
-
-      {menu === 'dashboard' && <Dashboard key={dashKey} user={user} onMenu={navigate} tokoId={tokoAktif} toko={tokoObj} />}
-      {menu === 'transaksi' && can('transaksi') && <Transaksi user={user} tokoId={tokoAktif} toko={tokoObj} onMenu={keDashboard} autoOpen={transaksiAutoOpen} onAutoOpened={() => setTransaksiAutoOpen(false)} />}
-      {menu === 'memo' && can('memo') && <Memo user={user} tokoId={tokoAktif} toko={tokoObj} />}
-      {menu === 'akun' && can('akun') && <Akun onMenu={setMenu} user={user} tokoId={tokoAktif} toko={tokoObj} />}
-      {menu === 'kategori' && can('kategori') && <Kategori onMenu={setMenu} user={user} tokoId={tokoAktif} toko={tokoObj} />}
-      {menu === 'toko' && can('toko') && <KelolaToko currentUser={user} onMenu={setMenu} />}
-      {menu === 'user' && can('user') && <KelolaUser currentUser={user} onMenu={setMenu} />}
-      {!can(menu) && <div style={{ padding: 20, textAlign: 'center' }}>⛔ Kamu nggak punya akses ke menu ini</div>}
-
-      {showLogout && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }}>
-          <div style={{ background: '#fff', padding: 20, borderRadius: 14, maxWidth: 320, width: '100%', textAlign: 'center' }}>
-            <div style={{ fontSize: 32 }}>🔓</div>
-            <b style={{ fontSize: 16 }}>Yakin mau keluar?</b>
-            <div style={{ fontSize: 13, color: '#888', margin: '6px 0 16px' }}>Kamu akan keluar dari aplikasi dan harus login lagi.</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => setShowLogout(false)} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#e5e7eb', fontWeight: 'bold' }}>Batal</button>
-              <button onClick={confirmLogout} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold' }}>Lanjut Keluar</button>
+      {/* SIDEBAR */}
+      {showSidebar && (
+        <div onClick={() => setShowSidebar(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: 260, height: '100%', background: '#fff', padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <b style={{ color: '#2563eb' }}>Menu</b>
+              <button onClick={() => setShowSidebar(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button onClick={() => pindahMenu('dashboard')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'dashboard' ? '#2563eb' : '#f3f4f6', color: menu === 'dashboard' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏠 Dashboard</button>
+              <button onClick={() => pindahMenu('transaksi')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'transaksi' ? '#2563eb' : '#f3f4f6', color: menu === 'transaksi' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>💸 Transaksi</button>
+              <button onClick={() => pindahMenu('memo')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'memo' ? '#2563eb' : '#f3f4f6', color: menu === 'memo' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📝 Memo</button>
+              <button onClick={() => pindahMenu('akun')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'akun' ? '#2563eb' : '#f3f4f6', color: menu === 'akun' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏦 Akun</button>
+              <button onClick={() => pindahMenu('kategori')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kategori' ? '#2563eb' : '#f3f4f6', color: menu === 'kategori' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📂 Kategori</button>
+              <button onClick={() => pindahMenu('laporan')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'laporan' ? '#2563eb' : '#f3f4f6', color: menu === 'laporan' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📊 Laporan</button>
+              <button onClick={() => pindahMenu('toko')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'toko' ? '#2563eb' : '#f3f4f6', color: menu === 'toko' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏪 Toko</button>
+              <button onClick={logout} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer', marginTop: 16 }}>🚪 Logout</button>
             </div>
           </div>
         </div>
       )}
+
+      {/* ISI MENU */}
+      {menu === 'dashboard' && <Dashboard user={user} tokoId={tokoId} toko={toko} onMenu={pindahMenu} />}
+      {menu === 'transaksi' && <Transaksi user={user} tokoId={tokoId} toko={toko} />}
+      {menu === 'memo' && <Memo user={user} tokoId={tokoId} toko={toko} />}
+      {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} />}
+      {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} />}
+      {menu === 'laporan' && <Laporan user={user} tokoId={tokoId} toko={toko} />}
+      {menu === 'toko' && <Toko user={user} tokoId={tokoId} toko={toko} onPilihToko={setTokoId} />}
+
+      {/* MENU BAWAH */}
+      <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
+        <button onClick={() => pindahMenu('dashboard')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'dashboard' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏠<br />Dashboard</button>
+        <button onClick={() => pindahMenu('transaksi')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'transaksi' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>💸<br />Transaksi</button>
+        <button onClick={() => pindahMenu('memo')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'memo' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>📝<br />Memo</button>
+        <button onClick={() => pindahMenu('akun')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'akun' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏦<br />Akun</button>
+        <button onClick={() => pindahMenu('laporan')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'laporan' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>📊<br />Laporan</button>
+      </div>
+    </div>
+  )
+}
+
+function LoginForm({ onLogin }: { onLogin: () => void }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function login() {
+    if (!email.trim() || !password) return alert('Isi email & password')
+    setLoading(true)
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    setLoading(false)
+    if (error) return alert(error.message)
+    onLogin()
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" type="email" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', fontSize: 14 }} />
+      <input value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" type="password" onKeyDown={e => { if (e.key === 'Enter') login() }} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', fontSize: 14 }} />
+      <button onClick={login} disabled={loading} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{loading ? 'Loading...' : 'Login'}</button>
     </div>
   )
 }
