@@ -106,7 +106,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   const hariIni = new Date().toISOString().slice(0, 10)
   const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
-  // DEFAULT SEMINGGU TERAKHIR AJA, TAPI BOLEH DIGESER BEBAS - NGGAK DIKUNCI
   const [tglMulai, setTglMulai] = useState(semingguLalu)
   const [tglAkhir, setTglAkhir] = useState(hariIni)
 
@@ -270,13 +269,14 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   }
   async function bukaHistori(akun) {
     setSelectedAkun(akun); setFilterHistori('semua'); setShowFormTrx(false); setEditTrxId(null)
-    setFormJenis('masuk'); setFormAkun(String(akun.id)); setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
+    // AKUN DEFAULT KOSONG - NGGAK OTOMATIS KEISI AKUN YANG DIKLIK
+    setFormJenis('masuk'); setFormAkun(''); setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
     setTglMulai(semingguLalu); setTglAkhir(hariIni)
     muatHistoriUntuk(akun)
   }
   async function bukaHistoriSemua() {
     setSelectedAkun('semua'); setFilterHistori('semua'); setShowFormTrx(false); setEditTrxId(null)
-    setFormJenis('masuk'); setFormAkun(akuns[0] ? String(akuns[0].id) : ''); setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
+    setFormJenis('masuk'); setFormAkun(''); setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
     setTglMulai(semingguLalu); setTglAkhir(hariIni)
     muatHistoriUntuk('semua')
   }
@@ -289,13 +289,12 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   function bukaTambahTrx() {
     setEditTrxId(null)
     setFormJenis('masuk')
-    if (selectedAkun && selectedAkun !== 'semua') setFormAkun(String(selectedAkun.id))
-    else if (akuns[0]) setFormAkun(String(akuns[0].id))
+    // AKUN / AKUN ASAL DEFAULT KOSONG - HARUS PILIH DULU
+    setFormAkun('')
     setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
     setShowFormTrx(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-  // DENGERIN TOMBOL + DARI HEADER PALING ATAS (page.tsx)
   useEffect(() => {
     function onHeaderTambah() {
       if (selectedAkun) bukaTambahTrx()
@@ -402,14 +401,12 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
-        {/* FILTER TANGGAL - DEFAULT SEMINGGU TERAKHIR, BOLEH DIGESER BEBAS, TANPA KETERANGAN BATAS */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
           <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label><input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
           <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
           <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label><input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
         </div>
 
-        {/* HISTORI AKUN - DIPINDAH KE BAWAH TANGGAL MULAI / DI ATAS TABEL */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
           <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
           <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
@@ -427,11 +424,15 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                 <button key={j} type="button" onClick={() => setFormJenis(j)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: formJenis === j ? '#2563eb' : '#f3f4f6', color: formJenis === j ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase' }}>{j === 'pindah' ? 'Pindah Dana' : j}</button>
               ))}
             </div>
+            {/* AKUN - DEFAULT KOSONG */}
             <b style={{ fontSize: 14 }}>Akun{formJenis === 'pindah' ? ' Asal' : ''}</b>
             <select value={formAkun} onChange={e => setFormAkun(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
               <option value="">Pilih Akun</option>
               {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
             </select>
+            {/* TANGGAL - PINDAH KE PALING ATAS, SETELAH AKUN */}
+            <b style={{ fontSize: 14 }}>Tanggal</b>
+            <input type="date" value={formTanggal} onChange={e => setFormTanggal(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
             {formJenis === 'pindah' && (
               <>
                 <b style={{ fontSize: 14 }}>Akun Tujuan</b>
@@ -446,12 +447,11 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
               <option value="">Tanpa Kategori</option>
               {kategorisList.map(k => <option key={k.id} value={k.id}>{k.nama || k.name}</option>)}
             </select>
-            <b style={{ fontSize: 14 }}>Jumlah (tanpa Rp)</b>
+            {/* JUMLAH AJA - (tanpa Rp) DIHAPUS */}
+            <b style={{ fontSize: 14 }}>Jumlah</b>
             <input value={formJumlah} onChange={e => { if (/^[0-9.,]*$/.test(e.target.value)) setFormJumlah(formatKetik(e.target.value)) }} placeholder="0" inputMode="decimal" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', textAlign: 'right' }} />
             <b style={{ fontSize: 14 }}>Keterangan</b>
             <input value={formKet} onChange={e => setFormKet(e.target.value)} placeholder="Keterangan" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-            <b style={{ fontSize: 14 }}>Tanggal</b>
-            <input type="date" value={formTanggal} onChange={e => setFormTanggal(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
             <div style={{ display: 'flex', gap: 8 }}>
               <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
               <button type="button" onClick={tutupFormTrx} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
@@ -459,7 +459,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </form>
         )}
 
-        {/* TABEL DI BAWAHNYA - KOLOM AKUN SETELAH KETERANGAN */}
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
             <thead><tr style={{ background: '#ffff00' }}>
