@@ -497,12 +497,12 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         {tampilanHistori === 'kategori' && (
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
             {[
-              { v: 'harian', label: '📅 Per Hari' },
-              { v: 'mingguan', label: '📆 Per Minggu' },
-              { v: 'bulanan', label: '🗓️ Per Bulan' },
-              { v: 'tahunan', label: '📊 Per Tahun' },
+              { v: 'harian', label: '📅 Hari' },
+              { v: 'mingguan', label: '📆 Minggu' },
+              { v: 'bulanan', label: '🗓️ Bulan' },
+              { v: 'tahunan', label: '📊 Tahun' },
             ].map(p => (
-              <button key={p.v} onClick={() => setPeriodeKategori(p.v)} style={{ flex: 1, padding: '10px 4px', borderRadius: 8, border: 'none', background: periodeKategori === p.v ? '#2563eb' : '#f3f4f6', color: periodeKategori === p.v ? '#fff' : '#000', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>{p.label}</button>
+              <button key={p.v} onClick={() => setPeriodeKategori(p.v)} style={{ flex: 1, padding: '10px 4px', borderRadius: 8, border: 'none', background: periodeKategori === p.v ? '#2563eb' : '#f3f4f6', color: periodeKategori === p.v ? '#fff' : '#000', fontWeight: 'bold', fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}>{p.label}</button>
             ))}
           </div>
         )}
@@ -616,67 +616,62 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         )}
 
         {tampilanHistori === 'kategori' && (
-          <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '2px solid #000' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, tableLayout: 'fixed', minWidth: 520 }}>
-              <colgroup>
-                <col style={{ width: '28%' }} />
-                {pivot.periodes.map(([pk]) => (
-                  <col key={'c-' + pk} style={{ width: `${Math.floor(52 / Math.max(pivot.periodes.length, 1))}%` }} />
-                ))}
-                <col style={{ width: '20%' }} />
-              </colgroup>
+          <div style={{ background: '#fff', borderRadius: 8, overflowX: 'auto', overflowY: 'hidden', border: '2px solid #000', WebkitOverflowScrolling: 'touch' }}>
+            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, tableLayout: 'auto', minWidth: 0 }}>
               <thead><tr style={{ background: '#ffff00' }}>
-                <th style={{ padding: '7px 6px', border: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>Kategori</th>
+                <th style={{ padding: '7px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 3, background: '#ffff00', minWidth: 90, maxWidth: 110 }}>Kategori</th>
                 {pivot.periodes.map(([pk, label]) => (
-                  <th key={pk} style={{ padding: '7px 4px', border: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', fontSize: 12 }}>{label}</th>
+                  <th key={pk} style={{ padding: '7px 4px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', minWidth: 110 }}>{label}</th>
                 ))}
-                <th style={{ padding: '7px 4px', border: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap' }}>Total</th>
+                <th style={{ padding: '7px 4px', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 3, background: '#ffff00', minWidth: 110 }}>Total</th>
               </tr></thead>
               <tbody>
-                {loadingHistori && <tr><td colSpan={pivot.periodes.length + 2} style={{ padding: 12, textAlign: 'center', color: '#888', border: '1px solid #000' }}>Loading...</td></tr>}
-                {!loadingHistori && pivot.periodes.length === 0 && <tr><td colSpan={2} style={{ padding: 12, textAlign: 'center', color: '#888', border: '1px solid #000' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
+                {loadingHistori && <tr><td colSpan={pivot.periodes.length + 2} style={{ padding: 12, textAlign: 'center', color: '#888', borderBottom: '1px solid #000' }}>Loading...</td></tr>}
+                {!loadingHistori && pivot.periodes.length === 0 && <tr><td colSpan={2} style={{ padding: 12, textAlign: 'center', color: '#888', borderBottom: '1px solid #000' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
                 {!loadingHistori && pivot.periodes.length > 0 && (
                   <>
                     {pivot.katMasuk.map((kat, idx) => {
                       const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'masuk'), 0)
+                      const bg = idx % 2 === 0 ? '#fff' : '#f8fafc'
                       return (
-                        <tr key={'m-' + kat} style={{ background: idx % 2 === 0 ? '#fff' : '#f8fafc' }}>
-                          <td style={{ padding: '6px 6px', border: '1px solid #000', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{kat}</td>
+                        <tr key={'m-' + kat}>
+                          <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '1px solid #000', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', position: 'sticky', left: 0, zIndex: 2, background: bg, minWidth: 90, maxWidth: 110 }}>{kat}</td>
                           {pivot.periodes.map(([pk]) => {
                             const v = pivot.get(kat, pk, 'masuk')
-                            return <td key={pk} style={{ padding: '6px 4px', border: '1px solid #000', textAlign: 'right', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>
+                            return <td key={pk} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '1px solid #000', textAlign: 'right', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>
                           })}
-                          <td style={{ padding: '6px 4px', border: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{total ? fmt(total) : '-'}</td>
+                          <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: bg, minWidth: 110 }}>{total ? fmt(total) : '-'}</td>
                         </tr>
                       )
                     })}
                     <tr style={{ background: '#dcfce7', fontWeight: 'bold' }}>
-                      <td style={{ padding: '6px 6px', border: '2px solid #000', whiteSpace: 'nowrap' }}>Total Masuk</td>
-                      {pivot.totalMasukPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{pivot.totalMasukAll ? fmt(pivot.totalMasukAll) : '-'}</td>
+                      <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#dcfce7', minWidth: 90, maxWidth: 110 }}>Total Masuk</td>
+                      {pivot.totalMasukPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
+                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: '#dcfce7', minWidth: 110 }}>{pivot.totalMasukAll ? fmt(pivot.totalMasukAll) : '-'}</td>
                     </tr>
                     {pivot.katKeluar.map((kat, idx) => {
                       const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'keluar'), 0)
+                      const bg = idx % 2 === 0 ? '#fff' : '#f8fafc'
                       return (
-                        <tr key={'k-' + kat} style={{ background: idx % 2 === 0 ? '#fff' : '#f8fafc' }}>
-                          <td style={{ padding: '6px 6px', border: '1px solid #000', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{kat}</td>
+                        <tr key={'k-' + kat}>
+                          <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '1px solid #000', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', position: 'sticky', left: 0, zIndex: 2, background: bg, minWidth: 90, maxWidth: 110 }}>{kat}</td>
                           {pivot.periodes.map(([pk]) => {
                             const v = pivot.get(kat, pk, 'keluar')
-                            return <td key={pk} style={{ padding: '6px 4px', border: '1px solid #000', textAlign: 'right', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>
+                            return <td key={pk} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '1px solid #000', textAlign: 'right', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>
                           })}
-                          <td style={{ padding: '6px 4px', border: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{total ? fmt(total) : '-'}</td>
+                          <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: bg, minWidth: 110 }}>{total ? fmt(total) : '-'}</td>
                         </tr>
                       )
                     })}
                     <tr style={{ background: '#fee2e2', fontWeight: 'bold' }}>
-                      <td style={{ padding: '6px 6px', border: '2px solid #000', whiteSpace: 'nowrap' }}>Total Keluar</td>
-                      {pivot.totalKeluarPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{pivot.totalKeluarAll ? fmt(pivot.totalKeluarAll) : '-'}</td>
+                      <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#fee2e2', minWidth: 90, maxWidth: 110 }}>Total Keluar</td>
+                      {pivot.totalKeluarPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
+                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: '#fee2e2', minWidth: 110 }}>{pivot.totalKeluarAll ? fmt(pivot.totalKeluarAll) : '-'}</td>
                     </tr>
                     <tr style={{ background: '#fef9c3', fontWeight: 'bold' }}>
-                      <td style={{ padding: '6px 6px', border: '2px solid #000', whiteSpace: 'nowrap' }}>Selisih</td>
-                      {pivot.selisihPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmt(pivot.totalMasukAll - pivot.totalKeluarAll)}</td>
+                      <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#fef9c3', minWidth: 90, maxWidth: 110 }}>Selisih</td>
+                      {pivot.selisihPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
+                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', position: 'sticky', right: 0, zIndex: 2, background: '#fef9c3', minWidth: 110 }}>{fmt(pivot.totalMasukAll - pivot.totalKeluarAll)}</td>
                     </tr>
                   </>
                 )}
