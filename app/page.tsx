@@ -1,5 +1,5 @@
 "use client"
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../src/supabase'
 import Dashboard from '../src/screens/Dashboard'
 import Memo from '../src/screens/Memo'
@@ -16,13 +16,48 @@ export default function Home() {
   const [tokoId, setTokoId] = useState<any>(null)
   const [menu, setMenu] = useState('dashboard')
   const [showSidebar, setShowSidebar] = useState(false)
+  // HEADER BARU: PROFILE + KALENDER + KALKULATOR
+  const [showProfile, setShowProfile] = useState(false)
+  const [showCalendar, setShowCalendar] = useState(false)
+  const [showCalc, setShowCalc] = useState(false)
+  // PENGATURAN TAMPILAN LOGIN: LOGO, JUDUL LOGO, KETERANGAN
+  const [branding, setBranding] = useState({ logo: '🏪', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
+  const [editLogo, setEditLogo] = useState('🏪')
+  const [editJudul, setEditJudul] = useState('Keuangan Toko')
+  const [editKet, setEditKet] = useState('Kelola keuangan toko dengan mudah')
+  // KALENDER
+  const [calBulan, setCalBulan] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
+  const [calTanggal, setCalTanggal] = useState(() => new Date().toISOString().slice(0, 10))
+  const [memoDue, setMemoDue] = useState<string[]>([])
+  // KALKULATOR
+  const [calcDisplay, setCalcDisplay] = useState('0')
+  const [calcPrev, setCalcPrev] = useState<number | null>(null)
+  const [calcOp, setCalcOp] = useState<string | null>(null)
+  const [calcBaru, setCalcBaru] = useState(true)
 
   const toko = tokos.find(t => String(t.id) === String(tokoId)) || null
 
-  useEffect(() => { cekUser() }, [])
+  useEffect(() => {
+    // LOAD PENGATURAN LOGO DARI LOCALSTORAGE
+    try {
+      const saved = localStorage.getItem('app_branding')
+      if (saved) {
+        const b = JSON.parse(saved)
+        setBranding(b)
+        setEditLogo(b.logo || '🏪'); setEditJudul(b.judul || 'Keuangan Toko'); setEditKet(b.keterangan || '')
+      }
+    } catch {}
+    cekUser()
+  }, [])
+
+  useEffect(() => { if (tokoId) loadMemoDue() }, [tokoId])
+
+  async function loadMemoDue() {
+    const { data } = await supabase.from('memos').select('jatuh_tempo').eq('toko_id', Number(tokoId))
+    setMemoDue((data || []).map((m: any) => m.jatuh_tempo).filter(Boolean))
+  }
 
   async function cekUser() {
-    // 1. CEK DULU USER DARI LOGIN ASLI (LOCALSTORAGE / YANG DIKIRIM LOGIN.JSX)
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('user') : null
       if (saved) {
@@ -32,7 +67,6 @@ export default function Home() {
         return
       }
     } catch {}
-    // 2. BARU CEK SUPABASE AUTH
     const { data } = await supabase.auth.getUser()
     if (data?.user) {
       setUser(data.user)
@@ -42,7 +76,6 @@ export default function Home() {
     }
   }
 
-  // DIPANGGIL LANGSUNG DARI Login.jsx KALAU LOGIN BERHASIL
   function handleLoginSuccess(u: any) {
     if (u) {
       setUser(u)
@@ -65,13 +98,69 @@ export default function Home() {
     await supabase.auth.signOut()
     setUser(null)
     setMenu('dashboard')
+    setShowProfile(false)
   }
 
   function pindahMenu(next: string) {
     setMenu(next)
     setShowSidebar(false)
+    setShowProfile(false)
+    setShowCalendar(false)
+    setShowCalc(false)
     window.scrollTo({ top: 0 })
   }
+
+  function simpanBranding() {
+    const b = { logo: editLogo.trim() || '🏪', judul: editJudul.trim() || 'Keuangan Toko', keterangan: editKet.trim() }
+    setBranding(b)
+    try { localStorage.setItem('app_branding', JSON.stringify(b)) } catch {}
+    alert('Tampilan login disimpan!')
+    setShowProfile(false)
+  }
+
+  // --- KALKULATOR ---
+  function calcTekan(v: string) {
+    if (v === 'C') { setCalcDisplay('0'); setCalcPrev(null); setCalcOp(null); setCalcBaru(true); return }
+    if (v === '⌫') { setCalcDisplay(prev => prev.length <= 1 ? '0' : prev.slice(0, -1)); return }
+    if (v === '.') { if (!calcDisplay.includes('.')) setCalcDisplay(calcDisplay + '.'); return }
+    if (['+', '-', '×', '÷'].includes(v)) {
+      const cur = parseFloat(calcDisplay.replace(/,/g, '')) || 0
+      if (calcPrev !== null && calcOp && !calcBaru) {
+        const hasil = hitung(calcPrev, cur, calcOp)
+        setCalcPrev(hasil); setCalcDisplay(String(hasil))
+      } else setCalcPrev(cur)
+      setCalcOp(v); setCalcBaru(true); return
+    }
+    if (v === '=') {
+      if (calcPrev === null || !calcOp) return
+      const cur = parseFloat(calcDisplay.replace(/,/g, '')) || 0
+      const hasil = hitung(calcPrev, cur, calcOp)
+      setCalcDisplay(String(hasil)); setCalcPrev(null); setCalcOp(null); setCalcBaru(true); return
+    }
+    // ANGKA
+    if (calcBaru) { setCalcDisplay(v); setCalcBaru(false) }
+    else setCalcDisplay(prev => prev === '0' ? v : prev + v)
+  }
+  function hitung(a: number, b: number, op: string) {
+    if (op === '+') return a + b
+    if (op === '-') return a - b
+    if (op === '×') return a * b
+    if (op === '÷') return b === 0 ? 0 : a / b
+    return b
+  }
+
+  // --- KALENDER ---
+  const calCells = useMemo(() => {
+    const first = new Date(calBulan.y, calBulan.m, 1)
+    const startDay = first.getDay()
+    const daysInMonth = new Date(calBulan.y, calBulan.m + 1, 0).getDate()
+    const cells: any[] = []
+    for (let i = 0; i < startDay; i++) cells.push(null)
+    for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(calBulan.y, calBulan.m, d))
+    return cells
+  }, [calBulan])
+  const namaBulan = new Date(calBulan.y, calBulan.m, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+  const hariIniStr = new Date().toISOString().slice(0, 10)
 
   if (loadingUser) {
     return (
@@ -82,25 +171,128 @@ export default function Home() {
   }
 
   if (!user) {
-    // PAKAI LOGIN ASLI LAGI, BUKAN FORM EMAIL BUATAN SAYA
-    return <Login onLogin={handleLoginSuccess} onLoginSuccess={handleLoginSuccess} />
+    // LAYAR LOGIN - TAMPILIN LOGO + JUDUL + KETERANGAN DARI PENGATURAN PROFILE
+    return (
+      <div style={{ maxWidth: 360, margin: '40px auto', padding: 16, textAlign: 'center' }}>
+        <div style={{ fontSize: 64 }}>{branding.logo}</div>
+        <h2 style={{ color: '#2563eb', margin: '8px 0 4px', textTransform: 'uppercase' }}>{branding.judul}</h2>
+        <p style={{ color: '#666', fontSize: 13, margin: '0 0 16px' }}>{branding.keterangan}</p>
+        <Login onLogin={handleLoginSuccess} onLoginSuccess={handleLoginSuccess} />
+      </div>
+    )
   }
 
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', paddingBottom: 70 }}>
+      {/* HEADER - TAMBAH ICON PROFILE + KALENDER + KALKULATOR */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
           <button onClick={() => pindahMenu('dashboard')} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <select value={tokoId || ''} onChange={e => setTokoId(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', maxWidth: 180 }}>
+          <select value={tokoId || ''} onChange={e => setTokoId(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', maxWidth: 140 }}>
             {tokos.length === 0 && <option value="">Belum ada toko</option>}
             {tokos.map(t => <option key={t.id} value={t.id}>{t.nama || t.nama_toko || t.name}</option>)}
           </select>
-          <button onClick={logout} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>🔓</button>
+          <button onClick={() => { setShowCalendar(true); setShowCalc(false); setShowProfile(false) }} title="Kalender" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>📅</button>
+          <button onClick={() => { setShowCalc(true); setShowCalendar(false); setShowProfile(false) }} title="Kalkulator" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>🧮</button>
+          <button onClick={() => { setShowProfile(true); setShowCalendar(false); setShowCalc(false) }} title="Profile" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#eef2ff', fontSize: 18, cursor: 'pointer' }}>👤</button>
         </div>
       </header>
+
+      {/* PANEL PROFILE - ATUR TAMPILAN LOGIN */}
+      {showProfile && (
+        <div onClick={() => setShowProfile(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
+          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <b>Profile</b>
+              <button onClick={() => setShowProfile(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+            </div>
+            <div style={{ textAlign: 'center', margin: '12px 0' }}>
+              <div style={{ fontSize: 48 }}>{editLogo}</div>
+              <div style={{ fontWeight: 'bold', textTransform: 'uppercase' }}>{user?.nama || user?.username || user?.name || user?.email || 'ADMIN'}</div>
+              <div style={{ fontSize: 12, color: '#888' }}>{user?.email || ''}</div>
+            </div>
+            <b style={{ fontSize: 13 }}>Tampilan Login</b>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 8 }}>Logo (emoji / huruf)</label>
+            <input value={editLogo} onChange={e => setEditLogo(e.target.value)} placeholder="🏪" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 16, textAlign: 'center' }} />
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Judul Logo</label>
+            <input value={editJudul} onChange={e => setEditJudul(e.target.value)} placeholder="Keuangan Toko" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Keterangan di bawahnya</label>
+            <textarea value={editKet} onChange={e => setEditKet(e.target.value)} placeholder="Kelola keuangan toko dengan mudah" rows={2} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box', fontSize: 14 }} />
+            <div style={{ background: '#f3f4f6', borderRadius: 8, padding: 10, textAlign: 'center', marginTop: 8 }}>
+              <div style={{ fontSize: 32 }}>{editLogo}</div>
+              <div style={{ fontWeight: 'bold', textTransform: 'uppercase', color: '#2563eb' }}>{editJudul}</div>
+              <div style={{ fontSize: 12, color: '#666' }}>{editKet}</div>
+              <div style={{ fontSize: 11, color: '#888' }}>↑ Preview di layar login</div>
+            </div>
+            <button onClick={simpanBranding} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: 10 }}>Simpan Tampilan Login</button>
+            <button onClick={logout} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', cursor: 'pointer', marginTop: 8 }}>🚪 Logout</button>
+          </div>
+        </div>
+      )}
+
+      {/* KALENDER */}
+      {showCalendar && (
+        <div onClick={() => setShowCalendar(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
+          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 320, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <b>📅 Kalender</b>
+              <button onClick={() => setShowCalendar(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+              <button onClick={() => setCalBulan(prev => prev.m === 0 ? { y: prev.y - 1, m: 11 } : { y: prev.y, m: prev.m - 1 })} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>‹</button>
+              <b style={{ textTransform: 'capitalize' }}>{namaBulan}</b>
+              <button onClick={() => setCalBulan(prev => prev.m === 11 ? { y: prev.y + 1, m: 0 } : { y: prev.y, m: prev.m + 1 })} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>›</button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginTop: 10, textAlign: 'center', fontSize: 11, fontWeight: 'bold', color: '#888' }}>
+              {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(h => <div key={h}>{h}</div>)}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginTop: 4 }}>
+              {calCells.map((d, i) => {
+                if (!d) return <div key={i} />
+                const key = d.toISOString().slice(0, 10)
+                const isToday = key === hariIniStr
+                const isSelected = key === calTanggal
+                const adaJatuhTempo = memoDue.includes(key)
+                return (
+                  <button key={i} onClick={() => setCalTanggal(key)} style={{ padding: '8px 0', borderRadius: 8, border: 'none', background: isSelected ? '#2563eb' : isToday ? '#fef9c3' : '#f3f4f6', color: isSelected ? '#fff' : '#000', fontWeight: isToday || isSelected ? 'bold' : 'normal', cursor: 'pointer', position: 'relative' }}>
+                    {d.getDate()}
+                    {adaJatuhTempo && <span style={{ position: 'absolute', bottom: 2, left: '50%', transform: 'translateX(-50%)', width: 6, height: 6, borderRadius: '50%', background: '#dc2626' }} />}
+                  </button>
+                )
+              })}
+            </div>
+            <div style={{ fontSize: 12, color: '#666', marginTop: 10 }}>Dipilih: <b>{new Date(calTanggal + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</b></div>
+            <div style={{ fontSize: 11, color: '#888' }}>🔴 = Ada memo jatuh tempo di tanggal itu</div>
+            <button onClick={() => { setShowCalendar(false); pindahMenu('memo') }} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: 10 }}>Lihat Memo</button>
+          </div>
+        </div>
+      )}
+
+      {/* KALKULATOR */}
+      {showCalc && (
+        <div onClick={() => setShowCalc(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
+          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <b>🧮 Kalkulator</b>
+              <button onClick={() => setShowCalc(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+            </div>
+            <div style={{ background: '#111827', color: '#fff', borderRadius: 8, padding: '14px 12px', textAlign: 'right', fontSize: 28, fontWeight: 'bold', marginTop: 10, overflow: 'hidden', minHeight: 40 }}>{Number(calcDisplay).toLocaleString('id-ID', { maximumFractionDigits: 10 })}</div>
+            {calcOp && <div style={{ textAlign: 'right', fontSize: 12, color: '#888' }}>{calcPrev} {calcOp}</div>}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
+              {['C', '⌫', '÷', '×', '7', '8', '9', '-', '4', '5', '6', '+', '1', '2', '3', '=', '0', '00', '.', '='].map((b, idx) => {
+                const isOp = ['÷', '×', '-', '+', '='].includes(b)
+                const isClear = b === 'C'
+                return (
+                  <button key={idx} onClick={() => calcTekan(b)} style={{ padding: 14, borderRadius: 8, border: 'none', background: isClear ? '#fee2e2' : isOp ? '#2563eb' : '#f3f4f6', color: isOp ? '#fff' : '#000', fontSize: 18, fontWeight: 'bold', cursor: 'pointer' }}>{b}</button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {showSidebar && (
         <div onClick={() => setShowSidebar(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
