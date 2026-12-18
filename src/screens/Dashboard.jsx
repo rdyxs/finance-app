@@ -37,7 +37,7 @@ function pecahLine(line) {
   if (line.includes('|')) {
     const [nama, nom] = line.split('|')
     const n = parseNominal(nom || '')
-    return { nama: (nama || '').trim(), nominal: n > 0 ? `Rp ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '' }
+    return { nama: (nama || '').trim(), nominal: n > 0 ? `${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '' }
   }
   return { nama: line, nominal: '' }
 }
@@ -323,9 +323,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <button onClick={() => setFilterHistori('pindah')} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#2563eb' : '#e5e7eb', color: filterHistori === 'pindah' ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer' }}>Pindah Dana</button>
         </div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 140, background: '#dcfce7', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#166534' }}>Jumlah Masuk</div><b style={{ color: '#166534' }}>Rp {fmt(jumlahMasukHistori)}</b></div>
-          <div style={{ flex: 1, minWidth: 140, background: '#fee2e2', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#991b1b' }}>Jumlah Keluar</div><b style={{ color: '#991b1b' }}>Rp {fmt(jumlahKeluarHistori)}</b></div>
-          <div style={{ flex: 1, minWidth: 140, background: '#fef9c3', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#854d0e' }}>Saldo Akhir</div><b style={{ color: '#854d0e' }}>Rp {fmt(saldoAkhirHistori)}</b></div>
+          <div style={{ flex: 1, minWidth: 140, background: '#dcfce7', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#166534' }}>Jumlah Masuk</div><b style={{ color: '#166534' }}>{fmt(jumlahMasukHistori)}</b></div>
+          <div style={{ flex: 1, minWidth: 140, background: '#fee2e2', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#991b1b' }}>Jumlah Keluar</div><b style={{ color: '#991b1b' }}>{fmt(jumlahKeluarHistori)}</b></div>
+          <div style={{ flex: 1, minWidth: 140, background: '#fef9c3', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#854d0e' }}>Saldo Akhir</div><b style={{ color: '#854d0e' }}>{fmt(saldoAkhirHistori)}</b></div>
         </div>
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
@@ -378,7 +378,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       </div>
 
-      {/* DAFTAR AKUN - FONT DIKECILIN DIKIT JADI 15px */}
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 15 }}>
           <div style={{ flex: 1, padding: '7px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
@@ -436,7 +435,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           ))}
           <button onClick={() => setTambahItems(prev => [...prev, { nama: '', nominal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
           <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
-            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>Rp {fmt(tambahTotal)}</b>
+            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>{fmt(tambahTotal)}</b>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button onClick={simpanTambahMemo} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
@@ -478,7 +477,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           ))}
           <button onClick={() => setEditItems(prev => [...prev, { nama: '', nominal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
           <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
-            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>Rp {fmt(editTotal)}</b>
+            <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>{fmt(editTotal)}</b>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button onClick={simpanEditMemo} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
@@ -499,7 +498,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           const isOver = dragOverId === m.id
           const isFirst = i === 0
           const isLast = i === memos.length - 1
-          // TOTAL CUMA MUNCUL KALAU ADA NOMINAL > 0
           const adaNominal = nilai(m) > 0
           return (
             <div key={m.id}
@@ -514,7 +512,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                 <div style={{ minWidth: 0, flex: 1 }} onClick={() => bukaEditMemo(m)}>
                   <div style={{ fontWeight: 'bold', fontSize: 16, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{m.judul || m.title || m.nama || '-'}</div>
-                  {/* ISI MEMO - FONT DIKECILIN DIKIT JADI 15px */}
                   {lines.map((line, idx) => {
                     const p = pecahLine(line)
                     return (
@@ -524,11 +521,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                       </div>
                     )
                   })}
-                  {/* TOTAL - HILANG KALAU NGGAK ADA NOMINAL */}
                   {adaNominal && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, fontWeight: 'bold', marginTop: 4, borderTop: '1px dashed #ccc', paddingTop: 4 }}>
                       <span style={{ flex: 1 }}>Total:</span>
-                      <span style={{ minWidth: 150, textAlign: 'right', whiteSpace: 'nowrap' }}>Rp {fmt(nilai(m))}</span>
+                      <span style={{ minWidth: 150, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(nilai(m))}</span>
                     </div>
                   )}
                   {due && <div style={{ fontSize: 13, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(due)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}</div>}
