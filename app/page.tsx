@@ -1,13 +1,13 @@
 "use client"
 import { useState, useEffect } from 'react'
-import { supabase } from './supabase'
-import Dashboard from './screens/Dashboard'
-import Memo from './screens/Memo'
-import Transaksi from './screens/Transaksi'
-import Akun from './screens/Akun'
-import Kategori from './screens/Kategori'
-import Laporan from './screens/Laporan'
-import Toko from './screens/Toko'
+import { supabase } from '../src/supabase'
+import Dashboard from '../src/screens/Dashboard'
+import Memo from '../src/screens/Memo'
+import Transaksi from '../src/screens/Transaksi'
+import Akun from '../src/screens/Akun'
+import Kategori from '../src/screens/Kategori'
+import Laporan from '../src/screens/Laporan'
+import Toko from '../src/screens/Toko'
 
 export default function Home() {
   const [user, setUser] = useState<any>(null)
@@ -71,7 +71,7 @@ export default function Home() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', paddingBottom: 70 }}>
-      {/* HEADER PALING ATAS - NAMA USER DIHAPUS, TINGGAL MENU + HOME + PILIH TOKO */}
+      {/* HEADER - NAMA USER UDAH DIHAPUS */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
@@ -82,11 +82,10 @@ export default function Home() {
             {tokos.length === 0 && <option value="">Belum ada toko</option>}
             {tokos.map(t => <option key={t.id} value={t.id}>{t.nama || t.nama_toko || t.name}</option>)}
           </select>
-          {/* NAMA USER DIHAPUS DARI SINI - PINDAH KE ATAS DAFTAR AKUN DI DASHBOARD */}
+          <button onClick={logout} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>🔓</button>
         </div>
       </header>
 
-      {/* SIDEBAR */}
       {showSidebar && (
         <div onClick={() => setShowSidebar(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
           <div onClick={e => e.stopPropagation()} style={{ width: 260, height: '100%', background: '#fff', padding: 16 }}>
@@ -108,7 +107,6 @@ export default function Home() {
         </div>
       )}
 
-      {/* ISI MENU */}
       {menu === 'dashboard' && <Dashboard user={user} tokoId={tokoId} toko={toko} onMenu={pindahMenu} />}
       {menu === 'transaksi' && <Transaksi user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'memo' && <Memo user={user} tokoId={tokoId} toko={toko} />}
@@ -117,7 +115,6 @@ export default function Home() {
       {menu === 'laporan' && <Laporan user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'toko' && <Toko user={user} tokoId={tokoId} toko={toko} onPilihToko={setTokoId} />}
 
-      {/* MENU BAWAH */}
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
         <button onClick={() => pindahMenu('dashboard')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'dashboard' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏠<br />Dashboard</button>
         <button onClick={() => pindahMenu('transaksi')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'transaksi' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>💸<br />Transaksi</button>
