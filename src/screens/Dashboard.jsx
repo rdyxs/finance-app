@@ -33,7 +33,6 @@ function parseIsiKeItems(raw) {
     return { nama: line, nominal: '' }
   })
 }
-// PECAH ISI MEMO JADI 2 KOLOM: NAMA KIRI, NOMINAL KANAN - SEJAJAR SAMA TOTAL, TANPA Rp
 function pecahLine(line) {
   if (line.includes('|')) {
     const [nama, nom] = line.split('|')
@@ -295,13 +294,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
-          <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
-          <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
-            <option value="semua">Semua Akun</option>
-            {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
-          </select>
-        </div>
+        {/* TANGGAL DULU - HISTORI AKUN SUDAH DIPINDAH KE BAWAH */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
           <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label><input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
           <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
@@ -318,11 +311,22 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div style={{ flex: 1, minWidth: 140, background: '#fee2e2', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#991b1b' }}>Jumlah Keluar</div><b style={{ color: '#991b1b' }}>{fmt(jumlahKeluarHistori)}</b></div>
           <div style={{ flex: 1, minWidth: 140, background: '#fef9c3', padding: 10, borderRadius: 10, textAlign: 'center' }}><div style={{ fontSize: 11, color: '#854d0e' }}>Saldo Akhir</div><b style={{ color: '#854d0e' }}>{fmt(saldoAkhirHistori)}</b></div>
         </div>
+
+        {/* HISTORI AKUN - DIPINDAH KE BAWAH JUMLAH MASUK / KELUAR / SALDO AKHIR */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+          <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
+          <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
+            <option value="semua">Semua Akun</option>
+            {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
+          </select>
+        </div>
+
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
             <thead><tr style={{ background: '#ffff00' }}>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal</th>
-              {isSemua && <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Akun</th>}
+              {/* KOLOM AKUN SELALU MUNCUL - MAU PILIH AKUN APAPUN */}
+              <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Akun</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Masuk</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Keluar</th>
               <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Saldo</th>
@@ -339,7 +343,8 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                 return (
                   <tr key={t.id} style={{ background: i % 2 === 0 ? '#fff' : '#d9eefb' }}>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{fmtTgl(t.tanggal ?? t.tgl ?? t.created_at)}</td>
-                    {isSemua && <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{namaAkun(t.akun_id)}</td>}
+                    {/* KOLOM AKUN SELALU MUNCUL - MAU PILIH AKUN APAPUN */}
+                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{namaAkun(t.akun_id)}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.masuk ? fmt(t.masuk) : '-'}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.keluar ? fmt(t.keluar) : '-'}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold' }}>{fmt(t.saldoJalan)}</td>
@@ -360,7 +365,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* ATAS - NAMA USER & TANGGAL 1 BARIS */}
       <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #000', padding: '12px 14px', marginBottom: 12 }}>
         <div style={{ fontSize: 19, fontWeight: '900', color: '#000', textTransform: 'uppercase', lineHeight: 1.2 }}>{namaToko}</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4, flexWrap: 'wrap' }}>
@@ -370,7 +374,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       </div>
 
-      {/* DAFTAR AKUN - FONT 15px, TANPA Rp */}
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000', marginBottom: 16 }}>
         <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 15 }}>
           <div style={{ flex: 1, padding: '7px 10px', borderRight: '1px solid #000' }}>Daftar Akun</div>
@@ -500,7 +503,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
               onTouchEnd={tekanTahanSelesai}
               onTouchMove={tekanTahanSelesai}
               style={{ background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), border: isOver ? '2px dashed #2563eb' : '1px solid #000', borderRadius: 8, padding: '12px 14px', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y' }}>
-              {/* TANPA PANAH ↑ ↓ LAGI - HEMAT BARIS */}
               <div onClick={() => bukaEditMemo(m)}>
                 <div style={{ fontWeight: 'bold', fontSize: 16, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{m.judul || m.title || m.nama || '-'}</div>
                 {lines.map((line, idx) => {
