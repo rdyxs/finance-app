@@ -66,6 +66,9 @@ function sisaHari(m) {
   const d = new Date(due + 'T00:00:00')
   return Math.round((d.getTime() - today.getTime()) / 86400000)
 }
+function tglISO(d) { return d.toISOString().slice(0, 10) }
+function tambahHari(iso, n) { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return tglISO(d) }
+function selisihHari(a, b) { return Math.round((new Date(b + 'T00:00:00').getTime() - new Date(a + 'T00:00:00').getTime()) / 86400000) }
 
 export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [akuns, setAkuns] = useState([])
@@ -76,7 +79,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [kategoris, setKategoris] = useState({})
   const [kategorisList, setKategorisList] = useState([])
   const [loadingHistori, setLoadingHistori] = useState(false)
-  const [filterHistori, setFilterHistori] = useState('masuk')
+  const [filterHistori, setFilterHistori] = useState('semua')
   const [memos, setMemos] = useState([])
   const [selectedMemo, setSelectedMemo] = useState(null)
   const [editJudul, setEditJudul] = useState('')
@@ -256,6 +259,28 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   }
 
   // ===== HISTORI / TRANSAKSI =====
+  // FILTER TANGGAL - DIBALIKIN, BATAS SEMINGGU (7 HARI)
+  function gantiTglMulai(v) {
+    if (!v) { setTglMulai(v); return }
+    if (v > tglAkhir) { setTglMulai(v); setTglAkhir(tambahHari(v, 6)); return }
+    if (selisihHari(v, tglAkhir) > 6) {
+      setTglMulai(tambahHari(tglAkhir, -6))
+      alert('Histori dibatasi seminggu aja (7 hari). Tanggal Mulai otomatis disesuaikan.')
+      return
+    }
+    setTglMulai(v)
+  }
+  function gantiTglAkhir(v) {
+    if (!v) { setTglAkhir(v); return }
+    if (v < tglMulai) { setTglAkhir(v); setTglMulai(tambahHari(v, -6)); return }
+    if (selisihHari(tglMulai, v) > 6) {
+      setTglAkhir(tambahHari(tglMulai, 6))
+      alert('Histori dibatasi seminggu aja (7 hari). Tanggal Akhir otomatis disesuaikan.')
+      return
+    }
+    setTglAkhir(v)
+  }
+
   async function muatHistoriUntuk(akunAtauSemua) {
     setLoadingHistori(true)
     if (akunAtauSemua === 'semua') {
@@ -270,13 +295,15 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setLoadingHistori(false)
   }
   async function bukaHistori(akun) {
-    setSelectedAkun(akun); setFilterHistori('masuk'); setShowFormTrx(false); setEditTrxId(null)
+    setSelectedAkun(akun); setFilterHistori('semua'); setShowFormTrx(false); setEditTrxId(null)
     setFormJenis('masuk'); setFormAkun(String(akun.id)); setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
+    setTglMulai(semingguLalu); setTglAkhir(hariIni)
     muatHistoriUntuk(akun)
   }
   async function bukaHistoriSemua() {
-    setSelectedAkun('semua'); setFilterHistori('masuk'); setShowFormTrx(false); setEditTrxId(null)
+    setSelectedAkun('semua'); setFilterHistori('semua'); setShowFormTrx(false); setEditTrxId(null)
     setFormJenis('masuk'); setFormAkun(akuns[0] ? String(akuns[0].id) : ''); setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
+    setTglMulai(semingguLalu); setTglAkhir(hariIni)
     muatHistoriUntuk('semua')
   }
   async function gantiHistoriAkun(val) {
@@ -284,13 +311,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     const akun = akuns.find(a => String(a.id) === String(val))
     if (akun) bukaHistori(akun)
   }
-  function pilihFilterHistori(v) { setFilterHistori(v); setFormJenis(v) }
 
-  // FORM TRANSAKSI - PERSIS KAYAK DI MENU TRANSAKSI
   function bukaTambahTrx() {
     setEditTrxId(null)
-    setFormJenis(filterHistori === 'semua' ? 'masuk' : filterHistori)
-    // AKUN DEFAULT = AKUN YANG LAGI DIBUKA HISTORINYA
+    setFormJenis('masuk')
     if (selectedAkun && selectedAkun !== 'semua') setFormAkun(String(selectedAkun.id))
     else if (akuns[0]) setFormAkun(String(akuns[0].id))
     setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
@@ -349,7 +373,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       }
     }
     tutupFormTrx()
-    // RELOAD HISTORI + SALDO
     if (selectedAkun === 'semua') muatHistoriUntuk('semua')
     else if (selectedAkun) muatHistoriUntuk(selectedAkun)
     load()
@@ -395,13 +418,26 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
-        {/* ===== ISI PERSIS KAYAK MENU TRANSAKSI - BUKAN FILTER HISTORI ===== */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-          <button onClick={() => pilihFilterHistori('masuk')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: filterHistori === 'masuk' ? '#16a34a' : '#dcfce7', color: filterHistori === 'masuk' ? '#fff' : '#166534', fontWeight: 'bold', cursor: 'pointer' }}>MASUK</button>
-          <button onClick={() => pilihFilterHistori('keluar')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: filterHistori === 'keluar' ? '#dc2626' : '#fee2e2', color: filterHistori === 'keluar' ? '#fff' : '#991b1b', fontWeight: 'bold', cursor: 'pointer' }}>KELUAR</button>
-          <button onClick={() => pilihFilterHistori('pindah')} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: filterHistori === 'pindah' ? '#2563eb' : '#dbeafe', color: filterHistori === 'pindah' ? '#fff' : '#1d4ed8', fontWeight: 'bold', cursor: 'pointer' }}>PINDAH DANA</button>
-          <button onClick={() => showFormTrx ? tutupFormTrx() : bukaTambahTrx()} style={{ marginLeft: 'auto', padding: '10px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showFormTrx ? 'Tutup' : '+ Tambah'}</button>
+        {/* HEADER HISTORI - HISTORI AKUN + DROPDOWN + TOMBOL + DI KANAN */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+          <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
+          <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
+            <option value="semua">Semua Akun</option>
+            {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
+          </select>
+          <span style={{ fontSize: 12, color: '#888' }}>{historiDenganSaldo.length} transaksi</span>
+          {/* TOMBOL + PINDAH KE HEADER - ICON + GEDE YANG KEBACA */}
+          <button onClick={() => showFormTrx ? tutupFormTrx() : bukaTambahTrx()} title={showFormTrx ? 'Tutup Form' : 'Tambah Transaksi'} style={{ marginLeft: 'auto', width: 44, height: 44, borderRadius: 10, border: 'none', background: showFormTrx ? '#dc2626' : '#2563eb', color: '#fff', fontSize: 28, fontWeight: '900', lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>{showFormTrx ? '✕' : '+'}</button>
         </div>
+
+        {/* FILTER TANGGAL - DIBALIKIN, BATAS SEMINGGU */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 4, flexWrap: 'wrap' }}>
+          <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label><input type="date" value={tglMulai} onChange={e => gantiTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
+          <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
+          <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label><input type="date" value={tglAkhir} onChange={e => gantiTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
+          <button onClick={() => { setTglMulai(semingguLalu); setTglAkhir(hariIni) }} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>7 Hari Terakhir</button>
+        </div>
+        <div style={{ fontSize: 11, color: '#888', marginBottom: 12 }}>Histori dibatasi seminggu (7 hari) aja.</div>
 
         {showFormTrx && (
           <form onSubmit={simpanTrx} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
@@ -443,16 +479,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           </form>
         )}
 
-        {/* HISTORI AKUN - PILIH AKUN, TETEP ADA */}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
-          <b style={{ color: '#2563eb', fontSize: 16 }}>Histori Akun</b>
-          <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
-            <option value="semua">Semua Akun</option>
-            {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
-          </select>
-          <span style={{ fontSize: 12, color: '#888' }}>{historiDenganSaldo.length} transaksi • {labelFilterHistori}</span>
-        </div>
-
         {/* TABEL DI BAWAHNYA - KOLOM AKUN SETELAH KETERANGAN */}
         <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
@@ -473,7 +499,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
               {historiDenganSaldo.map((t, i) => {
                 const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
                 return (
-                  <tr key={t.id} style={{ background: i % 2 === 0 ? '#fff' : '#d9eefb' }}>
+                  <tr key={t.id} onClick={() => bukaEditTrx(t)} style={{ background: i % 2 === 0 ? '#fff' : '#d9eefb', cursor: 'pointer' }}>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', whiteSpace: 'nowrap' }}>{fmtTgl(t.tanggal ?? t.tgl ?? t.created_at)}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.masuk ? fmt(t.masuk) : '-'}</td>
                     <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{t.keluar ? fmt(t.keluar) : '-'}</td>
