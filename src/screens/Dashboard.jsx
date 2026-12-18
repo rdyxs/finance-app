@@ -46,13 +46,12 @@ function isiList(m) {
   return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
 }
 function fmtTgl(s) { if (!s) return '-'; return new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
-// TANGGAL MERAH KALAU UDAH MASUK MASA PENGINGAT ATAU UDAH LEWAT JATUH TEMPO
 function isMerah(m) {
   const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
   if (!due) return false
   const today = new Date(); today.setHours(0, 0, 0, 0)
   const d = new Date(due + 'T00:00:00')
-  if (today.getTime() > d.getTime()) return true // udah lewat
+  if (today.getTime() > d.getTime()) return true
   if (m.ingatkan) {
     const hari = Number(m.ingatkan_hari ?? m.remind_days ?? 3) || 3
     const mulai = new Date(d); mulai.setDate(mulai.getDate() - hari)
@@ -327,7 +326,8 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         {!loading && akuns.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada akun untuk toko ini.</div>}
         {akuns.map((a, i) => (
           <div key={a.id} onClick={() => bukaHistori(a)} style={{ display: 'flex', background: i % 2 === 0 ? '#ffffff' : '#d9eefb', borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
-            <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold' }}>{a.nama} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
+            {/* NAMA AKUN: BIRU, TEBAL, KAPITAL SEMUA */}
+            <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{a.nama} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal', textTransform: 'none' }}>›</span></div>
             <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold', color: (Number(saldoPerAkun[a.id]) || 0) < 0 ? '#dc2626' : '#000' }}>{fmt(saldoPerAkun[a.id])}</div>
           </div>
         ))}
@@ -359,7 +359,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
               <span style={{ fontSize: 13 }}>Ingatkan</span>
               <input type="number" min="1" max="365" value={tambahIngatkanHari} onChange={e => setTambahIngatkanHari(e.target.value)} style={{ width: 64, padding: 8, borderRadius: 6, border: '1px solid #ddd', textAlign: 'center', fontWeight: 'bold' }} />
-              <span style={{ fontSize: 13 }}>hari sebelum jatuh tempo</span>
+              <span style={{ fontSize: 13 }}>hari sebelumnya</span>
             </div>
           )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya</label>
@@ -401,7 +401,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
               <span style={{ fontSize: 13 }}>Ingatkan</span>
               <input type="number" min="1" max="365" value={editIngatkanHari} onChange={e => setEditIngatkanHari(e.target.value)} style={{ width: 64, padding: 8, borderRadius: 6, border: '1px solid #ddd', textAlign: 'center', fontWeight: 'bold' }} />
-              <span style={{ fontSize: 13 }}>hari sebelum jatuh tempo</span>
+              <span style={{ fontSize: 13 }}>hari sebelumnya</span>
             </div>
           )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya</label>
@@ -427,11 +427,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       )}
 
+      {/* DAFTAR MEMO - KOLOM NOMINAL DIHAPUS, NOMINAL PINDAH KE BAWAH ISI MEMO */}
       <div style={{ background: '#fff', borderRadius: 8, overflow: 'hidden', border: '1px solid #000' }}>
-        <div style={{ display: 'flex', background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14 }}>
-          <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #000' }}>Daftar Memo</div>
-          <div style={{ width: 130, padding: '6px 10px', textAlign: 'right' }}>Nominal</div>
-        </div>
+        <div style={{ background: '#ffff00', borderBottom: '1px solid #000', fontWeight: 'bold', fontSize: 14, padding: '6px 10px' }}>Daftar Memo</div>
         {memos.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada memo untuk toko ini.</div>}
         {memos.map((m, i) => {
           const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
@@ -439,13 +437,13 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           const sisa = sisaHari(m)
           const lines = isiList(m)
           return (
-            <div key={m.id} onClick={() => bukaEditMemo(m)} style={{ display: 'flex', background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer' }}>
-              <div style={{ flex: 1, padding: '6px 10px', borderRight: '1px solid #ddd', minWidth: 0 }}>
-                <div style={{ fontWeight: 'bold' }}>{m.judul || m.title || m.nama || '-'} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal' }}>›</span></div>
-                {lines.map((line, idx) => <div key={idx} style={{ fontSize: 12, color: '#333' }}>• {labelItem(line)}</div>)}
-                {due && <div style={{ fontSize: 12, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 2 }}>📅 Jatuh tempo: {fmtTgl(due)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}{m.ingatkan ? ` • Ingatkan ${Number(m.ingatkan_hari ?? 3)} hari sebelumnya` : ''}</div>}
-              </div>
-              <div style={{ width: 130, padding: '6px 10px', textAlign: 'right', fontWeight: 'bold' }}>{nilai(m) > 0 ? fmt(nilai(m)) : '-'}</div>
+            <div key={m.id} onClick={() => bukaEditMemo(m)} style={{ background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), borderBottom: '1px solid #ddd', fontSize: 14, cursor: 'pointer', padding: '6px 10px' }}>
+              {/* JUDUL MEMO: BIRU, TEBAL, KAPITAL SEMUA */}
+              <div style={{ fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{m.judul || m.title || m.nama || '-'} <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 'normal', textTransform: 'none' }}>›</span></div>
+              {lines.map((line, idx) => <div key={idx} style={{ fontSize: 12, color: '#333' }}>• {labelItem(line)}</div>)}
+              {/* NOMINAL PINDAH KE BAWAH ISI MEMO */}
+              {nilai(m) > 0 && <div style={{ fontSize: 13, fontWeight: 'bold', marginTop: 2 }}>Nominal: Rp {fmt(nilai(m))}</div>}
+              {due && <div style={{ fontSize: 12, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 2 }}>📅 Jatuh tempo: {fmtTgl(due)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}{m.ingatkan ? ` • Ingatkan ${Number(m.ingatkan_hari ?? 3)} hari sebelumnya` : ''}</div>}
             </div>
           )
         })}
