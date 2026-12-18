@@ -16,20 +16,18 @@ export default function Home() {
   const [tokoId, setTokoId] = useState<any>(null)
   const [menu, setMenu] = useState('dashboard')
   const [showSidebar, setShowSidebar] = useState(false)
-  // HEADER BARU: PROFILE + KALENDER + KALKULATOR
   const [showProfile, setShowProfile] = useState(false)
   const [showCalendar, setShowCalendar] = useState(false)
   const [showCalc, setShowCalc] = useState(false)
-  // PENGATURAN TAMPILAN LOGIN: LOGO, JUDUL LOGO, KETERANGAN
+  // HEADER TOKO JADI ICON SAJA
+  const [showToko, setShowToko] = useState(false)
   const [branding, setBranding] = useState({ logo: '🏪', judul: 'Keuangan Toko', keterangan: 'Kelola keuangan toko dengan mudah' })
   const [editLogo, setEditLogo] = useState('🏪')
   const [editJudul, setEditJudul] = useState('Keuangan Toko')
   const [editKet, setEditKet] = useState('Kelola keuangan toko dengan mudah')
-  // KALENDER
   const [calBulan, setCalBulan] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [calTanggal, setCalTanggal] = useState(() => new Date().toISOString().slice(0, 10))
   const [memoDue, setMemoDue] = useState<string[]>([])
-  // KALKULATOR
   const [calcDisplay, setCalcDisplay] = useState('0')
   const [calcPrev, setCalcPrev] = useState<number | null>(null)
   const [calcOp, setCalcOp] = useState<string | null>(null)
@@ -38,7 +36,6 @@ export default function Home() {
   const toko = tokos.find(t => String(t.id) === String(tokoId)) || null
 
   useEffect(() => {
-    // LOAD PENGATURAN LOGO DARI LOCALSTORAGE
     try {
       const saved = localStorage.getItem('app_branding')
       if (saved) {
@@ -107,6 +104,7 @@ export default function Home() {
     setShowProfile(false)
     setShowCalendar(false)
     setShowCalc(false)
+    setShowToko(false)
     window.scrollTo({ top: 0 })
   }
 
@@ -118,7 +116,6 @@ export default function Home() {
     setShowProfile(false)
   }
 
-  // --- KALKULATOR ---
   function calcTekan(v: string) {
     if (v === 'C') { setCalcDisplay('0'); setCalcPrev(null); setCalcOp(null); setCalcBaru(true); return }
     if (v === '⌫') { setCalcDisplay(prev => prev.length <= 1 ? '0' : prev.slice(0, -1)); return }
@@ -137,7 +134,6 @@ export default function Home() {
       const hasil = hitung(calcPrev, cur, calcOp)
       setCalcDisplay(String(hasil)); setCalcPrev(null); setCalcOp(null); setCalcBaru(true); return
     }
-    // ANGKA
     if (calcBaru) { setCalcDisplay(v); setCalcBaru(false) }
     else setCalcDisplay(prev => prev === '0' ? v : prev + v)
   }
@@ -149,7 +145,6 @@ export default function Home() {
     return b
   }
 
-  // --- KALENDER ---
   const calCells = useMemo(() => {
     const first = new Date(calBulan.y, calBulan.m, 1)
     const startDay = first.getDay()
@@ -171,7 +166,6 @@ export default function Home() {
   }
 
   if (!user) {
-    // LAYAR LOGIN - TAMPILIN LOGO + JUDUL + KETERANGAN DARI PENGATURAN PROFILE
     return (
       <div style={{ maxWidth: 360, margin: '40px auto', padding: 16, textAlign: 'center' }}>
         <div style={{ fontSize: 64 }}>{branding.logo}</div>
@@ -184,24 +178,40 @@ export default function Home() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', paddingBottom: 70 }}>
-      {/* HEADER - TAMBAH ICON PROFILE + KALENDER + KALKULATOR */}
+      {/* HEADER - NAMA TOKO JADI ICON 🏪 SAJA */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
           <button onClick={() => pindahMenu('dashboard')} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <select value={tokoId || ''} onChange={e => setTokoId(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer', maxWidth: 140 }}>
-            {tokos.length === 0 && <option value="">Belum ada toko</option>}
-            {tokos.map(t => <option key={t.id} value={t.id}>{t.nama || t.nama_toko || t.name}</option>)}
-          </select>
-          <button onClick={() => { setShowCalendar(true); setShowCalc(false); setShowProfile(false) }} title="Kalender" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>📅</button>
-          <button onClick={() => { setShowCalc(true); setShowCalendar(false); setShowProfile(false) }} title="Kalkulator" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>🧮</button>
-          <button onClick={() => { setShowProfile(true); setShowCalendar(false); setShowCalc(false) }} title="Profile" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#eef2ff', fontSize: 18, cursor: 'pointer' }}>👤</button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
+          {/* ICON TOKO - KLIK LANGSUNG KELUAR LIST NAMA TOKO */}
+          <button onClick={() => { setShowToko(!showToko); setShowProfile(false); setShowCalendar(false); setShowCalc(false) }} title={toko ? (toko.nama || toko.nama_toko || toko.name) : 'Pilih Toko'} style={{ padding: '8px 10px', borderRadius: 8, border: showToko ? '2px solid #2563eb' : '1px solid #ddd', background: showToko ? '#eef2ff' : '#fff', fontSize: 18, cursor: 'pointer' }}>🏪</button>
+          {/* PANEL PILIH TOKO - MUNCUL PAS ICON 🏪 DIPENCET */}
+          {showToko && (
+            <div style={{ position: 'absolute', top: 44, right: 0, width: 240, background: '#fff', borderRadius: 12, padding: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #eee', zIndex: 60 }}>
+              <div style={{ fontSize: 12, fontWeight: 'bold', color: '#888', padding: '4px 8px' }}>PILIH TOKO</div>
+              {tokos.length === 0 && <div style={{ padding: '8px', fontSize: 13, color: '#888' }}>Belum ada toko.</div>}
+              {tokos.map((t: any) => {
+                const aktif = String(t.id) === String(tokoId)
+                return (
+                  <button key={t.id} onClick={() => { setTokoId(t.id); setShowToko(false) }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 8px', borderRadius: 8, border: 'none', background: aktif ? '#eef2ff' : '#fff', color: aktif ? '#2563eb' : '#000', fontWeight: 'bold', textTransform: 'uppercase', textAlign: 'left', cursor: 'pointer' }}>
+                    <span>{t.nama || t.nama_toko || t.name}</span>
+                    {aktif && <span>✓</span>}
+                  </button>
+                )
+              })}
+              <button onClick={() => { pindahMenu('toko'); setShowToko(false) }} style={{ width: '100%', padding: '10px 8px', borderRadius: 8, border: 'none', background: '#f3f4f6', fontWeight: 'bold', cursor: 'pointer', marginTop: 6 }}>⚙️ Kelola Toko</button>
+            </div>
+          )}
+          <button onClick={() => { setShowCalendar(true); setShowCalc(false); setShowProfile(false); setShowToko(false) }} title="Kalender" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>📅</button>
+          <button onClick={() => { setShowCalc(true); setShowCalendar(false); setShowProfile(false); setShowToko(false) }} title="Kalkulator" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>🧮</button>
+          <button onClick={() => { setShowProfile(true); setShowCalendar(false); setShowCalc(false); setShowToko(false) }} title="Profile" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#eef2ff', fontSize: 18, cursor: 'pointer' }}>👤</button>
         </div>
       </header>
+      {/* KLIK DI LUAR PANEL TOKO BUAT NUTUP */}
+      {showToko && <div onClick={() => setShowToko(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />}
 
-      {/* PANEL PROFILE - ATUR TAMPILAN LOGIN */}
       {showProfile && (
         <div onClick={() => setShowProfile(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
           <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
@@ -233,7 +243,6 @@ export default function Home() {
         </div>
       )}
 
-      {/* KALENDER */}
       {showCalendar && (
         <div onClick={() => setShowCalendar(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
           <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 320, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
@@ -271,22 +280,24 @@ export default function Home() {
         </div>
       )}
 
-      {/* KALKULATOR */}
+      {/* KALKULATOR - TAMPILAN CERAH */}
       {showCalc && (
         <div onClick={() => setShowCalc(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
-          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
+          <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 60, right: 12, width: 300, maxWidth: 'calc(100vw - 24px)', background: '#ffffff', borderRadius: 16, padding: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #e5e7eb' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <b>🧮 Kalkulator</b>
+              <b style={{ color: '#111827' }}>🧮 Kalkulator</b>
               <button onClick={() => setShowCalc(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
             </div>
-            <div style={{ background: '#111827', color: '#fff', borderRadius: 8, padding: '14px 12px', textAlign: 'right', fontSize: 28, fontWeight: 'bold', marginTop: 10, overflow: 'hidden', minHeight: 40 }}>{Number(calcDisplay).toLocaleString('id-ID', { maximumFractionDigits: 10 })}</div>
-            {calcOp && <div style={{ textAlign: 'right', fontSize: 12, color: '#888' }}>{calcPrev} {calcOp}</div>}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
+            {/* LAYAR CERAH - PUTIH / ABU MUDA, TULISAN HITAM */}
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 12px', textAlign: 'right', fontSize: 32, fontWeight: '900', color: '#111827', marginTop: 12, overflow: 'hidden', minHeight: 48 }}>{Number(calcDisplay).toLocaleString('id-ID', { maximumFractionDigits: 10 })}</div>
+            {calcOp && <div style={{ textAlign: 'right', fontSize: 13, color: '#64748b', marginTop: 4 }}>{calcPrev} {calcOp}</div>}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 12 }}>
               {['C', '⌫', '÷', '×', '7', '8', '9', '-', '4', '5', '6', '+', '1', '2', '3', '=', '0', '00', '.', '='].map((b, idx) => {
-                const isOp = ['÷', '×', '-', '+', '='].includes(b)
+                const isOp = ['÷', '×', '-', '+'].includes(b)
+                const isEq = b === '='
                 const isClear = b === 'C'
                 return (
-                  <button key={idx} onClick={() => calcTekan(b)} style={{ padding: 14, borderRadius: 8, border: 'none', background: isClear ? '#fee2e2' : isOp ? '#2563eb' : '#f3f4f6', color: isOp ? '#fff' : '#000', fontSize: 18, fontWeight: 'bold', cursor: 'pointer' }}>{b}</button>
+                  <button key={idx} onClick={() => calcTekan(b)} style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0', background: isClear ? '#fee2e2' : isEq ? '#2563eb' : isOp ? '#dbeafe' : '#ffffff', color: isEq ? '#fff' : isOp ? '#1d4ed8' : isClear ? '#991b1b' : '#111827', fontSize: 18, fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>{b}</button>
                 )
               })}
             </div>
