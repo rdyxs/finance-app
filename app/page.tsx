@@ -53,7 +53,7 @@ export default function Home() {
     cekUser()
   }, [])
 
-  // ===== JUDUL + LOGO DI SUDUT KIRI ATAS TAB BROWSER =====
+  // ===== JUDUL + LOGO DI FAVICON SUDUT KIRI ATAS TAB BROWSER =====
   useEffect(() => {
     const judul = branding.judul || 'APK KUG'
     document.title = judul
@@ -202,16 +202,31 @@ export default function Home() {
     if (fileLogoRef.current) fileLogoRef.current.value = ''
   }
 
-  function simpanBranding() {
+  // SIMPAN TAMPILAN LOGIN -> LANGSUNG SIMPAN KE FAVICON + LANGSUNG LOGOUT
+  async function simpanBranding() {
     const b = { logo: '', logoImg: editLogoImg || '', judul: editJudul.trim() || 'APK KUG', keterangan: editKet.trim() }
     setBranding(b)
     try { localStorage.setItem('app_branding', JSON.stringify(b)) } catch {}
+    // LANGSUNG SIMPAN KE FAVICON SUDUT KIRI ATAS TAB - NGGAK NUNGGU useEffect
     document.title = b.judul
-    alert('Tampilan login disimpan!')
+    let link = document.querySelector("link[rel~='icon']") as any
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = 'icon'
+      document.head.appendChild(link)
+    }
+    if (b.logoImg) link.href = b.logoImg
+    // LANGSUNG LOGOUT - NGGAK PAKE CONFIRM, LANGSUNG BALIK KE LAYAR LOGIN
+    // Branding-nya NGGAK dihapus, jadi di layar login logo + judul baru langsung keliatan
+    try { localStorage.removeItem('user') } catch {}
+    await supabase.auth.signOut()
+    setUser(null)
+    setMenu('dashboard')
     setShowProfile(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // LOGO CUMA GAMBAR - KALAU NGGAK ADA GAMBAR, TAMPILIN KOTAK KOSONG / HURUF AWAL JUDUL
+  // LOGO CUMA GAMBAR - KALAU NGGAK ADA GAMBAR, TAMPILIN KOTAK HURUF AWAL JUDUL
   function TampilLogo({ size = 64, radius = 12 }: any) {
     if (branding.logoImg) {
       return <img src={branding.logoImg} alt="Logo" style={{ width: size, height: size, objectFit: 'contain', borderRadius: radius }} />
@@ -294,13 +309,7 @@ export default function Home() {
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
           <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
           <button onClick={klikTambahHeader} title="Tambah Transaksi" style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>+</button>
-          <div onClick={klikHome} title="Ke Dashboard" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', marginLeft: 2 }}>
-            {branding.logoImg
-              ? <img src={branding.logoImg} alt="Logo" style={{ width: 32, height: 32, objectFit: 'contain', borderRadius: 6 }} />
-              : <span style={{ width: 32, height: 32, borderRadius: 6, background: '#eef2ff', color: '#2563eb', fontSize: 16, fontWeight: '900', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(branding.judul || 'A').slice(0, 1)}</span>
-            }
-            <b style={{ fontSize: 13, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.1, maxWidth: 110, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{branding.judul}</b>
-          </div>
+          {/* LOGO + JUDUL DI HEADER UDAH DIHAPUS - TINGGAL [☰] [🏠] [+] */}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
           <button onClick={() => { setShowToko(!showToko); setShowProfile(false); setShowCalendar(false); setShowCalc(false) }} title={toko ? (toko.nama || toko.nama_toko || toko.name) : 'Pilih Toko'} style={{ padding: '8px 10px', borderRadius: 8, border: showToko ? '2px solid #2563eb' : '1px solid #ddd', background: showToko ? '#eef2ff' : '#fff', fontSize: 18, cursor: 'pointer' }}>🏪</button>
