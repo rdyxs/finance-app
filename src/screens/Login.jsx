@@ -4,7 +4,7 @@ import { supabase } from '../supabase'
 
 export default function Login({ onLogin, onLoginSuccess }) {
   const [username, setUsername] = useState('admin')
-  const [password, setPassword] = useState('')
+  const [password, setPassword] = useState('admin')
   const [remember, setRemember] = useState(true)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
@@ -18,47 +18,46 @@ export default function Login({ onLogin, onLoginSuccess }) {
     if (!passInput) return setErr('Password belum diisi')
     setLoading(true)
     try {
-      // 1. COBA SUPABASE AUTH DULU - INI YANG DULU BISA LOGIN
-      // Username admin = email admin@local.com di Auth
-      const emailCoba = userInput.includes('@') ? userInput : `${userInput}@local.com`
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: emailCoba,
-        password: passInput
-      })
-      if (!authError && authData.user) {
-        const u = { id: authData.user.id, nama: authData.user.user_metadata?.nama || userInput, username: userInput, email: authData.user.email || '' }
-        try { if (remember) localStorage.setItem('user', JSON.stringify(u)) } catch {}
-        if (onLogin) onLogin(u)
-        if (onLoginSuccess) onLoginSuccess(u)
-        setLoading(false)
-        return
-      }
-      console.log('AUTH GAGAL:', authError?.message)
+      // TABEL YANG BENER: app_users, KOLOMNYA: nama / email, BUKAN username
+      // Login pake nama ATAU email, dua-duanya bisa (admin = nama-nya, admin = email-nya)
+      const { data: listUser, error: listError } = await supabase
+        .from('app_users')
+        .select('*')
+        .or(`nama.ilike.${userInput},email.ilike.${userInput}`)
 
-      // 2. KALAU AUTH GAGAL, BARU COBA TABEL users (KALAU RLS NGE-BLOCK, INI AKAN KOSONG, JADI JANGAN LANGSUNG NYERAH)
-      const { data: listUser, error: listError } = await supabase.from('users').select('*').ilike('username', userInput)
-      console.log('TABEL users:', listUser, 'error:', listError)
+      console.log('LOGIN app_users:', listUser, 'error:', listError)
+
       const userData = (listUser || [])[0] || null
-      if (userData) {
-        const passDB = String(userData.password || '').trim()
-        if (passDB === passInput || passDB === '') {
-          const u = { id: userData.id, nama: userData.nama || userData.username, username: userData.username, email: userData.email || '', role: userData.role || 'admin' }
-          try { if (remember) localStorage.setItem('user', JSON.stringify(u)) } catch {}
-          if (onLogin) onLogin(u)
-          if (onLoginSuccess) onLoginSuccess(u)
-          setLoading(false)
-          return
-        }
-        setErr(`Password salah untuk "${userData.username}".`)
+      if (!userData) {
+        setErr(`"${username.trim()}" nggak ketemu di app_users. Jalankan SQL matiin RLS di atas dulu, Boss.`)
         setLoading(false)
         return
       }
 
-      // 3. KALAU 2-2NYA GAGAL, KEMUNGKINAN RLS NGE-BLOCK / USER AUTH KEHAPUS
-      setErr(`Gagal login. Auth: ${authError?.message || 'gagal'}. Tabel users ke-block RLS / user kehapus. Jalankan SQL di bawah, Boss.`)
+      // DI DATABASE: password = admin, YANG BOSS KETIK JUGA admin -> COCOK
+      if (String(userData.password || '').trim() !== passInput) {
+        setErr(`Password salah untuk "${userData.nama}". Di database password-nya "${userData.password}".`)
+        setLoading(false)
+        return
+      }
+
+      const u = {
+        id: userData.id,
+        nama: userData.nama,
+        username: userData.nama,
+        email: userData.email || '',
+        role: userData.role || 'admin',
+        toko_id: userData.toko_id
+      }
+      try {
+        if (remember) localStorage.setItem('user', JSON.stringify(u))
+        else localStorage.removeItem('user')
+      } catch {}
+      if (onLogin) onLogin(u)
+      if (onLoginSuccess) onLoginSuccess(u)
     } catch (e2) {
       console.log('LOGIN ERROR', e2)
-      setErr('Gagal login, cek koneksi. Buka Console (F12) buat lihat error-nya.')
+      setErr('Gagal login, cek koneksi / Supabase.')
     }
     setLoading(false)
   }
