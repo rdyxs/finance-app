@@ -255,7 +255,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setSelectedMemo(null); load()
   }
 
-  // ===== HISTORI / TRANSAKSI =====
   async function muatHistoriUntuk(akunAtauSemua) {
     setLoadingHistori(true)
     if (akunAtauSemua === 'semua') {
@@ -414,7 +413,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   })
   const historiDenganSaldo = [...historiDenganSaldoAsc].reverse()
 
-  // ===== BARU: LABEL + KUNCI PERIODE UNTUK REKAP KATEGORI =====
+  // ===== BARU: LABEL + KUNCI PERIODE =====
   function labelPeriodeKategori(tanggalStr) {
     if (!tanggalStr) return '-'
     const d = new Date(String(tanggalStr).slice(0, 10) + 'T00:00:00')
@@ -446,7 +445,8 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const rekapKategori = (() => {
     const map = new Map()
     historiFilter.forEach(t => {
-      const kat = isPindah(t) ? '---' : namaKategoriById(t.kategori_id ?? t.kategori)
+      if (isPindah(t)) return
+      const kat = namaKategoriById(t.kategori_id ?? t.kategori)
       const tgl = String(t.tanggal || '').slice(0, 10)
       const key = kunciPeriodeKategori(tgl) + '||' + kat
       if (!map.has(key)) map.set(key, { periodeKey: kunciPeriodeKategori(tgl), periodeLabel: labelPeriodeKategori(tgl), kategori: kat, count: 0, masuk: 0, keluar: 0 })
@@ -457,6 +457,15 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       else r.keluar += j
     })
     return Array.from(map.values()).sort((a, b) => String(b.periodeKey).localeCompare(String(a.periodeKey)) || String(a.kategori).localeCompare(String(b.kategori)))
+  })()
+  // GROUPING BUAT BARIS KUNING TANGGAL
+  const rekapPerTanggal = (() => {
+    const map = new Map()
+    rekapKategori.forEach(r => {
+      if (!map.has(r.periodeKey)) map.set(r.periodeKey, { periodeKey: r.periodeKey, periodeLabel: r.periodeLabel, items: [] })
+      map.get(r.periodeKey).items.push(r)
+    })
+    return Array.from(map.values()).sort((a, b) => String(b.periodeKey).localeCompare(String(a.periodeKey)))
   })()
 
   if (selectedAkun) {
@@ -606,25 +615,28 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '1px solid #000' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 600 }}>
               <thead><tr style={{ background: '#ffff00' }}>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Tanggal</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'left' }}>Kategori</th>
-                <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Jumlah Transaksi</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Total Masuk</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Total Keluar</th>
                 <th style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Selisih</th>
               </tr></thead>
               <tbody>
-                {loadingHistori && <tr><td colSpan={6} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Loading...</td></tr>}
-                {!loadingHistori && rekapKategori.length === 0 && <tr><td colSpan={6} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
-                {rekapKategori.map((r, i) => (
-                  <tr key={r.periodeKey + '||' + r.kategori} style={{ background: i % 2 === 0 ? '#fff' : '#d9eefb' }}>
-                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{r.periodeLabel}</td>
-                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{r.kategori}</td>
-                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right' }}>{r.count}</td>
-                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', color: '#16a34a' }}>{r.masuk ? fmt(r.masuk) : '-'}</td>
-                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', color: '#dc2626' }}>{r.keluar ? fmt(r.keluar) : '-'}</td>
-                    <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold' }}>{fmt(r.masuk - r.keluar)}</td>
-                  </tr>
+                {loadingHistori && <tr><td colSpan={4} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Loading...</td></tr>}
+                {!loadingHistori && rekapKategori.length === 0 && <tr><td colSpan={4} style={{ padding: 12, textAlign: 'center', color: '#888' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
+                {rekapPerTanggal.map((g) => (
+                  <>
+                    <tr key={'tgl-' + g.periodeKey} style={{ background: '#ffff00' }}>
+                      <td colSpan={4} style={{ padding: '6px 8px', border: '1px solid #000', fontWeight: 'bold' }}>{g.periodeLabel}</td>
+                    </tr>
+                    {g.items.map((r, i) => (
+                      <tr key={r.periodeKey + '||' + r.kategori} style={{ background: i % 2 === 0 ? '#fff' : '#d9eefb' }}>
+                        <td style={{ padding: '6px 8px', border: '1px solid #ddd', fontWeight: 'bold' }}>{r.kategori}</td>
+                        <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', color: '#16a34a' }}>{r.masuk ? fmt(r.masuk) : '-'}</td>
+                        <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', color: '#dc2626' }}>{r.keluar ? fmt(r.keluar) : '-'}</td>
+                        <td style={{ padding: '6px 8px', border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold' }}>{fmt(r.masuk - r.keluar)}</td>
+                      </tr>
+                    ))}
+                  </>
                 ))}
               </tbody>
             </table>
