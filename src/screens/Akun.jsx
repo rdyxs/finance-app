@@ -2,17 +2,17 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabase'
 
-// FULL AKUN + HISTORI PER KATEGORI + PERIODE HARIAN / MINGGUAN / BULANAN / TAHUNAN
-export default function Akun({ user, tokoId, toko }: any) {
+// FULL AKUN + HISTORI PER KATEGORI + PERIODE HARIAN / MINGGUAN / BULANAN / TAHUNAN - VERSI JSX MURNI
+export default function Akun({ user, tokoId, toko }) {
   const tokoIdNum = tokoId ? Number(tokoId) : null
 
-  const [akuns, setAkuns] = useState<any[]>([])
-  const [kategoris, setKategoris] = useState<any[]>([])
-  const [trx, setTrx] = useState<any[]>([])
+  const [akuns, setAkuns] = useState([])
+  const [kategoris, setKategoris] = useState([])
+  const [trx, setTrx] = useState([])
   const [loading, setLoading] = useState(true)
 
   // FILTER - SESUAI SCREENSHOT BOSS
-  const [akunId, setAkunId] = useState<any>('')
+  const [akunId, setAkunId] = useState('')
   const [kategoriFilter, setKategoriFilter] = useState('semua')
   const [tglMulai, setTglMulai] = useState(() => {
     const d = new Date(); d.setDate(1)
@@ -49,10 +49,10 @@ export default function Akun({ user, tokoId, toko }: any) {
     loadTrx()
   }, [akunId])
 
-  const fmt = (n: number) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   // LABEL TANGGAL SESUAI PERIODE
-  function labelPeriode(tanggalStr: string) {
+  function labelPeriode(tanggalStr) {
     if (!tanggalStr) return '-'
     const d = new Date(tanggalStr + 'T00:00:00')
     if (periode === 'harian') {
@@ -63,7 +63,7 @@ export default function Akun({ user, tokoId, toko }: any) {
       const day = d.getDay() === 0 ? 7 : d.getDay()
       senin.setDate(d.getDate() - (day - 1))
       const minggu = new Date(senin); minggu.setDate(senin.getDate() + 6)
-      const f = (x: Date) => x.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })
+      const f = (x) => x.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })
       return `${f(senin)} - ${f(minggu)} ${d.getFullYear()}`
     }
     if (periode === 'bulanan') {
@@ -72,7 +72,7 @@ export default function Akun({ user, tokoId, toko }: any) {
     return String(d.getFullYear())
   }
 
-  function kunciPeriode(tanggalStr: string) {
+  function kunciPeriode(tanggalStr) {
     if (!tanggalStr) return ''
     const d = new Date(tanggalStr + 'T00:00:00')
     if (periode === 'harian') return tanggalStr
@@ -88,18 +88,18 @@ export default function Akun({ user, tokoId, toko }: any) {
 
   // FILTER + GROUPING PERIODE + KATEGORI
   const rows = useMemo(() => {
-    const filtered = trx.filter((t: any) => {
+    const filtered = trx.filter((t) => {
       if (tglMulai && String(t.tanggal).slice(0, 10) < tglMulai) return false
       if (tglAkhir && String(t.tanggal).slice(0, 10) > tglAkhir) return false
-      if (kategoriFilter !== 'semua' && String(t.kategori || t.kategori_id || '') !== String(kategoriFilter) && String(t.kategori_nama || '') !== String(kategoriFilter)) {
-        // fallback: kalau kategori disimpan sebagai nama, cek nama juga
-        if (String(t.kategori || '') !== String(kategoriFilter)) return false
+      if (kategoriFilter !== 'semua') {
+        const katTrx = String(t.kategori || t.kategori_nama || t.kategori_id || '')
+        if (katTrx !== String(kategoriFilter)) return false
       }
       return true
     })
 
-    const grouped: any = {}
-    filtered.forEach((t: any) => {
+    const grouped = {}
+    filtered.forEach((t) => {
       const tgl = String(t.tanggal || '').slice(0, 10)
       const kat = t.kategori || t.kategori_nama || t.kategori_id || '-'
       const key = kunciPeriode(tgl) + '||' + kat
@@ -112,14 +112,14 @@ export default function Akun({ user, tokoId, toko }: any) {
       else grouped[key].keluar += val
     })
 
-    return Object.values(grouped).sort((a: any, b: any) => String(b.periodeKey).localeCompare(String(a.periodeKey)) || String(a.kategori).localeCompare(String(b.kategori)))
+    return Object.values(grouped).sort((a, b) => String(b.periodeKey).localeCompare(String(a.periodeKey)) || String(a.kategori).localeCompare(String(b.kategori)))
   }, [trx, tglMulai, tglAkhir, kategoriFilter, periode])
 
-  const totalMasuk = rows.reduce((s: number, r: any) => s + r.masuk, 0)
-  const totalKeluar = rows.reduce((s: number, r: any) => s + r.keluar, 0)
-  const totalTrx = rows.reduce((s: number, r: any) => s + r.jumlah, 0)
+  const totalMasuk = rows.reduce((s, r) => s + r.masuk, 0)
+  const totalKeluar = rows.reduce((s, r) => s + r.keluar, 0)
+  const totalTrx = rows.reduce((s, r) => s + r.jumlah, 0)
 
-  const akunAktif = akuns.find((a: any) => String(a.id) === String(akunId))
+  const akunAktif = akuns.find((a) => String(a.id) === String(akunId))
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', paddingBottom: 100 }}>
@@ -145,7 +145,7 @@ export default function Akun({ user, tokoId, toko }: any) {
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>Akun</div>
             <select value={akunId} onChange={e => setAkunId(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd' }}>
-              {akuns.map((a: any) => (
+              {akuns.map((a) => (
                 <option key={a.id} value={String(a.id)}>{a.nama || a.nama_akun || `Akun ${a.id}`}</option>
               ))}
             </select>
@@ -154,11 +154,10 @@ export default function Akun({ user, tokoId, toko }: any) {
             <div style={{ fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>Kategori</div>
             <select value={kategoriFilter} onChange={e => setKategoriFilter(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd' }}>
               <option value="semua">Semua Kategori</option>
-              {kategoris.map((k: any) => (
+              {kategoris.map((k) => (
                 <option key={k.id} value={String(k.nama || k.id)}>{k.nama}</option>
               ))}
-              {/* Kategori yang cuma ada di transaksi tapi belum ada di master */}
-              {Array.from(new Set(trx.map((t: any) => t.kategori || t.kategori_nama).filter(Boolean))).filter((n: any) => !kategoris.find((k: any) => k.nama === n)).map((n: any) => (
+              {Array.from(new Set(trx.map((t) => t.kategori || t.kategori_nama).filter(Boolean))).filter((n) => !kategoris.find((k) => k.nama === n)).map((n) => (
                 <option key={'trx-' + n} value={String(n)}>{n}</option>
               ))}
             </select>
@@ -172,7 +171,7 @@ export default function Akun({ user, tokoId, toko }: any) {
             { v: 'mingguan', label: '📆 Per Minggu' },
             { v: 'bulanan', label: '🗓️ Per Bulan' },
             { v: 'tahunan', label: '📊 Per Tahun' },
-          ].map((p: any) => (
+          ].map((p) => (
             <button key={p.v} onClick={() => setPeriode(p.v)} style={{ flex: 1, padding: '10px 4px', borderRadius: 8, border: 'none', background: periode === p.v ? '#2563eb' : '#f3f4f6', color: periode === p.v ? '#fff' : '#000', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>{p.label}</button>
           ))}
         </div>
@@ -205,7 +204,7 @@ export default function Akun({ user, tokoId, toko }: any) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r: any, i: number) => (
+                {rows.map((r, i) => (
                   <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
                     <td style={{ padding: 10, fontWeight: 'bold', whiteSpace: 'nowrap' }}>{r.periodeLabel}</td>
                     <td style={{ padding: 10 }}>{r.kategori}</td>
