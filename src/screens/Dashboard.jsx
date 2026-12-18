@@ -337,16 +337,16 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       if (String(formAkun) === String(formAkunTujuan)) return alert('Akun asal & tujuan tidak boleh sama')
       const ket = `[Pindah Dana] ${formKet.trim() || `Pindah ke ${namaTujuan}`}`
       if (editTrxId) {
-        const { error } = await supabase.from('transaksis').update({ akun_id: Number(formAkun), jenis: 'keluar', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, updated_by: userName, updated_user: userName }).eq('id', editTrxId)
+        const { error } = await supabase.from('transaksis').update({ akun_id: Number(formAkun), jenis: 'keluar', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, updated_by: userName }).eq('id', editTrxId)
         if (error) return alert(error.message)
       } else {
-        const { error: e1 } = await supabase.from('transaksis').insert([{ akun_id: Number(formAkun), jenis: 'keluar', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, toko_id: tokoIdNum, created_by: userName, updated_by: userName, updated_user: userName }])
+        const { error: e1 } = await supabase.from('transaksis').insert([{ akun_id: Number(formAkun), jenis: 'keluar', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, toko_id: tokoIdNum, created_by: userName, updated_by: userName }])
         if (e1) return alert(e1.message)
-        const { error: e2 } = await supabase.from('transaksis').insert([{ akun_id: Number(formAkunTujuan), jenis: 'masuk', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, toko_id: tokoIdNum, created_by: userName, updated_by: userName, updated_user: userName }])
+        const { error: e2 } = await supabase.from('transaksis').insert([{ akun_id: Number(formAkunTujuan), jenis: 'masuk', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, toko_id: tokoIdNum, created_by: userName, updated_by: userName }])
         if (e2) return alert(e2.message)
       }
     } else {
-      const payload = { akun_id: Number(formAkun), jenis: formJenis, jumlah, keterangan: formKet.trim() || '-', tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, updated_by: userName, updated_user: userName }
+      const payload = { akun_id: Number(formAkun), jenis: formJenis, jumlah, keterangan: formKet.trim() || '-', tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, updated_by: userName }
       if (editTrxId) {
         const { error } = await supabase.from('transaksis').update(payload).eq('id', editTrxId)
         if (error) return alert(error.message)
@@ -414,7 +414,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   })
   const historiDenganSaldo = [...historiDenganSaldoAsc].reverse()
 
-  // ===== PIVOT: KATEGORI = BARIS, TANGGAL = KOLOM =====
   function labelPeriodeKategori(tanggalStr) {
     if (!tanggalStr) return '-'
     const d = new Date(String(tanggalStr).slice(0, 10) + 'T00:00:00')
@@ -574,7 +573,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
               const isMasuk = String(t.jenis).toLowerCase() === 'masuk'
               const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
               const ket = String(t.keterangan || '-').replace('[Pindah Dana] ', '')
-              const userUpdate = t.updated_by || t.updated_user || t.created_by || '-'
+              const userUpdate = t.updated_by || t.created_by || '-'
               const tglUpdate = fmtTglJam(t.updated_at || t.created_at)
               return (
                 <div key={t.id} onClick={() => bukaEditTrx(t)} style={{ background: '#fff', padding: '12px 14px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, cursor: 'pointer', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
@@ -622,7 +621,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                       <td style={{ padding: '6px 8px', border: '1px solid #000', fontWeight: 'bold' }}>{namaAkun(t.akun_id)}</td>
                       <td style={{ padding: '6px 8px', border: '1px solid #000' }}>{kat}</td>
                       <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{fmtTglJam(t.updated_at || t.created_at)}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{t.updated_by || t.updated_user || t.created_by || '-'}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{t.updated_by || t.created_by || '-'}</td>
                     </tr>
                   )
                 })}
