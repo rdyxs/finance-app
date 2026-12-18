@@ -8,7 +8,6 @@ export default function Login({ onLogin, onLoginSuccess }) {
   const [remember, setRemember] = useState(true)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
-  const [showReset, setShowReset] = useState(false)
 
   async function handleSubmit(e) {
     e?.preventDefault()
@@ -19,79 +18,49 @@ export default function Login({ onLogin, onLoginSuccess }) {
     if (!passInput) return setErr('Password belum diisi')
     setLoading(true)
     try {
-      // 1. CARI USER - NGGAK PEDULI HURUF BESAR / KECIL
-      const { data: listUser, error: listError } = await supabase
-        .from('users')
-        .select('*')
-        .ilike('username', userInput)
-
-      const userData = (listUser || [])[0] || null
-      console.log('LOGIN DEBUG - user ketemu:', userData ? userData.username : 'NGGAK KETEMU', 'error:', listError)
-
-      if (userData) {
-        const passDB = String(userData.password || '')
-        // 2. COBA BANDINGIN POLOS DULU
-        let cocok = passDB === passInput
-        // 3. KALAU DI DB KEHASH / ADA SPASI, COBA TRIM JUGA
-        if (!cocok) cocok = passDB.trim() === passInput
-        // 4. KALAU PASSWORD DI DB KOSONG, ANGGAP PASSWORDNYA = USERNAME (BUAT AKUN LAMA)
-        if (!cocok && !passDB) cocok = passInput === userInput
-
-        if (cocok) {
-          const u = { id: userData.id, nama: userData.nama || userData.username, username: userData.username, email: userData.email || '', role: userData.role || 'admin' }
-          try {
-            if (remember) localStorage.setItem('user', JSON.stringify(u))
-            else localStorage.removeItem('user')
-          } catch {}
-          if (onLogin) onLogin(u)
-          if (onLoginSuccess) onLoginSuccess(u)
-          setLoading(false)
-          return
-        } else {
-          setErr(`Password salah untuk "${userData.username}". Password di database beda sama yang Boss ketik. Coba Reset di bawah.`)
-          setShowReset(true)
-          setLoading(false)
-          return
-        }
-      }
-
-      // 5. KALAU NGGAK KETEMU DI TABEL USERS, COBA SUPABASE AUTH
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: userInput.includes('@') ? userInput : `${userInput}@local.com`,
+      // 1. COBA SUPABASE AUTH DULU - INI YANG DULU BISA LOGIN
+      // Username admin = email admin@local.com di Auth
+      const emailCoba = userInput.includes('@') ? userInput : `${userInput}@local.com`
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: emailCoba,
         password: passInput
       })
-      if (!error && data.user) {
-        const u = { id: data.user.id, nama: data.user.user_metadata?.nama || userInput, username: userInput, email: data.user.email || '' }
+      if (!authError && authData.user) {
+        const u = { id: authData.user.id, nama: authData.user.user_metadata?.nama || userInput, username: userInput, email: authData.user.email || '' }
         try { if (remember) localStorage.setItem('user', JSON.stringify(u)) } catch {}
         if (onLogin) onLogin(u)
         if (onLoginSuccess) onLoginSuccess(u)
         setLoading(false)
         return
       }
+      console.log('AUTH GAGAL:', authError?.message)
 
-      setErr(`Username "${username.trim()}" nggak ketemu di database. Cek di Supabase > users, username-nya apa.`)
-      setShowReset(true)
+      // 2. KALAU AUTH GAGAL, BARU COBA TABEL users (KALAU RLS NGE-BLOCK, INI AKAN KOSONG, JADI JANGAN LANGSUNG NYERAH)
+      const { data: listUser, error: listError } = await supabase.from('users').select('*').ilike('username', userInput)
+      console.log('TABEL users:', listUser, 'error:', listError)
+      const userData = (listUser || [])[0] || null
+      if (userData) {
+        const passDB = String(userData.password || '').trim()
+        if (passDB === passInput || passDB === '') {
+          const u = { id: userData.id, nama: userData.nama || userData.username, username: userData.username, email: userData.email || '', role: userData.role || 'admin' }
+          try { if (remember) localStorage.setItem('user', JSON.stringify(u)) } catch {}
+          if (onLogin) onLogin(u)
+          if (onLoginSuccess) onLoginSuccess(u)
+          setLoading(false)
+          return
+        }
+        setErr(`Password salah untuk "${userData.username}".`)
+        setLoading(false)
+        return
+      }
+
+      // 3. KALAU 2-2NYA GAGAL, KEMUNGKINAN RLS NGE-BLOCK / USER AUTH KEHAPUS
+      setErr(`Gagal login. Auth: ${authError?.message || 'gagal'}. Tabel users ke-block RLS / user kehapus. Jalankan SQL di bawah, Boss.`)
     } catch (e2) {
       console.log('LOGIN ERROR', e2)
-      setErr('Gagal login, cek koneksi / Supabase. Buka Console (F12) buat lihat error-nya.')
+      setErr('Gagal login, cek koneksi. Buka Console (F12) buat lihat error-nya.')
     }
     setLoading(false)
-  }
-
-  // RESET PASSWORD JADI 12345 - BUAT JAGA-JAGA KALAU LUPA
-  async function resetPassword() {
-    const userInput = username.trim().toLowerCase()
-    if (!userInput) return alert('Isi username dulu, Boss')
-    if (!confirm(`Reset password "${userInput}" jadi 12345?`)) return
-    const { data: listUser } = await supabase.from('users').select('*').ilike('username', userInput)
-    const userData = (listUser || [])[0]
-    if (!userData) return alert(`Username "${userInput}" nggak ketemu di tabel users. Cek di Supabase dulu.`)
-    const { error } = await supabase.from('users').update({ password: '12345' }).eq('id', userData.id)
-    if (error) return alert('Gagal reset: ' + error.message)
-    alert(`Berhasil! Sekarang login pake:\nUsername: ${userData.username}\nPassword: 12345`)
-    setPassword('12345')
-    setErr('')
-    setShowReset(false)
   }
 
   return (
@@ -103,9 +72,6 @@ export default function Login({ onLogin, onLoginSuccess }) {
       </label>
       {err && <div style={{ fontSize: 13, color: '#dc2626', fontWeight: 'bold' }}>{err}</div>}
       <button disabled={loading} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#111', color: '#fff', fontWeight: 'bold', cursor: loading ? 'wait' : 'pointer' }}>{loading ? 'Loading...' : 'Login'}</button>
-      {(showReset || err) && (
-        <button type="button" onClick={resetPassword} style={{ padding: 10, borderRadius: 8, border: '1px dashed #dc2626', background: '#fef2f2', color: '#dc2626', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>🔑 Lupa Password? Reset jadi 12345</button>
-      )}
     </form>
   )
 }
