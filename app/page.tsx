@@ -7,7 +7,8 @@ import Transaksi from '../src/screens/Transaksi'
 import Akun from '../src/screens/Akun'
 import Kategori from '../src/screens/Kategori'
 import Laporan from '../src/screens/Laporan'
-import Toko from '../src/screens/Toko'
+// ❌ HAPUS INI, KARENA FILE-NYA NGGAK ADA:
+// import Toko from '../src/screens/Toko'
 
 export default function Home() {
   const [user, setUser] = useState<any>(null)
@@ -71,7 +72,6 @@ export default function Home() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f3f4f6', paddingBottom: 70 }}>
-      {/* HEADER - NAMA USER UDAH DIHAPUS */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
@@ -113,7 +113,7 @@ export default function Home() {
       {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'laporan' && <Laporan user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'toko' && <Toko user={user} tokoId={tokoId} toko={toko} onPilihToko={setTokoId} />}
+      {menu === 'toko' && <TokoInline tokos={tokos} tokoId={tokoId} onPilihToko={setTokoId} onReload={loadTokos} />}
 
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
         <button onClick={() => pindahMenu('dashboard')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'dashboard' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏠<br />Dashboard</button>
@@ -121,6 +121,45 @@ export default function Home() {
         <button onClick={() => pindahMenu('memo')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'memo' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>📝<br />Memo</button>
         <button onClick={() => pindahMenu('akun')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'akun' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>🏦<br />Akun</button>
         <button onClick={() => pindahMenu('laporan')} style={{ flex: 1, padding: '12px 4px', border: 'none', background: '#fff', color: menu === 'laporan' ? '#2563eb' : '#888', fontWeight: 'bold', fontSize: 12, cursor: 'pointer' }}>📊<br />Laporan</button>
+      </div>
+    </div>
+  )
+}
+
+// TOKO INLINE - BIAR NGGAK BUTUH FILE src/screens/Toko LAGI
+function TokoInline({ tokos, tokoId, onPilihToko, onReload }: any) {
+  const [namaBaru, setNamaBaru] = useState('')
+
+  async function tambahToko() {
+    if (!namaBaru.trim()) return alert('Isi nama toko dulu')
+    const { error } = await supabase.from('tokos').insert([{ nama: namaBaru.trim() }])
+    if (error) return alert(error.message)
+    setNamaBaru('')
+    onReload()
+  }
+
+  async function hapusToko(id: any, nama: string) {
+    if (!confirm(`Yakin hapus toko "${nama}"?`)) return
+    const { error } = await supabase.from('tokos').delete().eq('id', id)
+    if (error) return alert(error.message)
+    onReload()
+  }
+
+  return (
+    <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
+      <b style={{ color: '#2563eb', fontSize: 16 }}>Toko</b>
+      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <input value={namaBaru} onChange={e => setNamaBaru(e.target.value)} placeholder="Nama toko baru" style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', fontSize: 14 }} />
+        <button onClick={tambahToko} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah</button>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+        {tokos.map((t: any) => (
+          <div key={t.id} onClick={() => onPilihToko(t.id)} style={{ background: String(tokoId) === String(t.id) ? '#bfdbfe' : '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
+            <b style={{ color: '#2563eb', textTransform: 'uppercase' }}>{t.nama || t.nama_toko || t.name}</b>
+            <button onClick={e => { e.stopPropagation(); hapusToko(t.id, t.nama || t.nama_toko || t.name) }} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>
+          </div>
+        ))}
+        {tokos.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20 }}>Belum ada toko.</div>}
       </div>
     </div>
   )
