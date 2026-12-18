@@ -34,24 +34,19 @@ function tambahHari(iso, n) {
   d.setDate(d.getDate() + n)
   return tglISO(d)
 }
-function selisihHari(a, b) {
-  const da = new Date(a + 'T00:00:00')
-  const db = new Date(b + 'T00:00:00')
-  return Math.round((db.getTime() - da.getTime()) / 86400000)
-}
 
 export default function Transaksi({ user, tokoId, toko }) {
   const [akuns, setAkuns] = useState([])
   const [kategoris, setKategoris] = useState([])
   const [list, setList] = useState([])
   const [loading, setLoading] = useState(true)
-  const [jenis, setJenis] = useState('masuk') // masuk | keluar | pindah
+  const [jenis, setJenis] = useState('masuk')
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState(null)
 
-  // HISTORI BATASAN SEMINGGU AJA - DEFAULT 7 HARI TERAKHIR
+  // FILTER TANGGAL - DEFAULT SEMINGGU TERAKHIR, TAPI BEBAS DIGESER
   const hariIni = tglISO(new Date())
-  const semingguLalu = tambahHari(hariIni, -6) // hari ini + 6 hari sebelumnya = 7 hari
+  const semingguLalu = tambahHari(hariIni, -6)
   const [tglMulai, setTglMulai] = useState(semingguLalu)
   const [tglAkhir, setTglAkhir] = useState(hariIni)
 
@@ -96,43 +91,6 @@ export default function Transaksi({ user, tokoId, toko }) {
   }
   useEffect(() => { load() }, [tokoId])
 
-  // GANTI TANGGAL MULAI - KALAU JARAKNYA > 7 HARI, OTOMATIS DIKECILIN JADI 7 HARI
-  function gantiTglMulai(v) {
-    if (!v) { setTglMulai(v); return }
-    if (v > tglAkhir) {
-      // MULAI LEBIH BESAR DARI AKHIR -> AKHIR NGIKUTIN, TETEP 7 HARI
-      setTglMulai(v)
-      setTglAkhir(tambahHari(v, 6))
-      return
-    }
-    if (selisihHari(v, tglAkhir) > 6) {
-      // KELUARGA: MULAI DIMAJUIN BIAR JARAKNYA TETEP 7 HARI DARI AKHIR
-      setTglMulai(tambahHari(tglAkhir, -6))
-      alert('Histori dibatasi seminggu aja (7 hari). Tanggal Mulai otomatis disesuaikan.')
-      return
-    }
-    setTglMulai(v)
-  }
-  // GANTI TANGGAL AKHIR - SAMA, MAKS 7 HARI
-  function gantiTglAkhir(v) {
-    if (!v) { setTglAkhir(v); return }
-    if (v < tglMulai) {
-      setTglAkhir(v)
-      setTglMulai(tambahHari(v, -6))
-      return
-    }
-    if (selisihHari(tglMulai, v) > 6) {
-      setTglAkhir(tambahHari(tglMulai, 6))
-      alert('Histori dibatasi seminggu aja (7 hari). Tanggal Akhir otomatis disesuaikan.')
-      return
-    }
-    setTglAkhir(v)
-  }
-  function keSemingguTerakhir() {
-    setTglMulai(tambahHari(hariIni, -6))
-    setTglAkhir(hariIni)
-  }
-
   const filtered = useMemo(() => {
     return list.filter(t => {
       const tgl = String(t.tanggal || '').slice(0, 10)
@@ -151,7 +109,8 @@ export default function Transaksi({ user, tokoId, toko }) {
   function bukaTambah(j) {
     setEditId(null)
     setFormJenis(j || jenis)
-    setFormAkun(akuns[0]?.id ? String(akuns[0].id) : '')
+    // AKUN / AKUN ASAL DEFAULT KOSONG - HARUS PILIH DULU
+    setFormAkun('')
     setFormAkunTujuan('')
     setFormKategori('')
     setFormJumlah('')
@@ -169,14 +128,13 @@ export default function Transaksi({ user, tokoId, toko }) {
     setFormJumlah(parseNominal(String(nilai(t))).toLocaleString('id-ID'))
     setFormKet(String(t.keterangan || '').replace('[Pindah Dana] ', ''))
     setFormTanggal(String(t.tanggal || '').slice(0, 10) || hariIni)
-    // UNTUK PINDAH DANA, COBA PARSE TUJUAN DARI KETERANGAN
     if (isPindah(t)) {
       const m = String(t.keterangan || '').match(/ke\s+(.+)$/i)
       if (m) {
         const tujuan = akuns.find(a => a.nama.toLowerCase() === m[1].trim().toLowerCase())
         if (tujuan) setFormAkunTujuan(String(tujuan.id))
-      }
-    }
+      } else setFormAkunTujuan('')
+    } else setFormAkunTujuan('')
     setShowForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -207,7 +165,6 @@ export default function Transaksi({ user, tokoId, toko }) {
         }).eq('id', editId)
         if (error) return alert(error.message)
       } else {
-        // 2 BARIS: KELUAR DARI ASAL + MASUK KE TUJUAN
         const { error: e1 } = await supabase.from('transaksis').insert([{
           akun_id: Number(formAkun), jenis: 'keluar', jumlah, keterangan: ket, tanggal: formTanggal,
           kategori_id: formKategori ? Number(formKategori) : null, toko_id: tokoIdNum,
@@ -252,8 +209,7 @@ export default function Transaksi({ user, tokoId, toko }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* TOMBOL JENIS - SAMA KAYAK KEMARIN */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
         <button onClick={() => { setJenis('masuk'); }} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: jenis === 'masuk' ? '#16a34a' : '#dcfce7', color: jenis === 'masuk' ? '#fff' : '#166534', fontWeight: 'bold', cursor: 'pointer' }}>MASUK</button>
         <button onClick={() => { setJenis('keluar'); }} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: jenis === 'keluar' ? '#dc2626' : '#fee2e2', color: jenis === 'keluar' ? '#fff' : '#991b1b', fontWeight: 'bold', cursor: 'pointer' }}>KELUAR</button>
         <button onClick={() => { setJenis('pindah'); }} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: jenis === 'pindah' ? '#2563eb' : '#dbeafe', color: jenis === 'pindah' ? '#fff' : '#1d4ed8', fontWeight: 'bold', cursor: 'pointer' }}>PINDAH DANA</button>
@@ -268,31 +224,34 @@ export default function Transaksi({ user, tokoId, toko }) {
               <button key={j} type="button" onClick={() => setFormJenis(j)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: formJenis === j ? '#2563eb' : '#f3f4f6', color: formJenis === j ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase' }}>{j === 'pindah' ? 'Pindah Dana' : j}</button>
             ))}
           </div>
+          {/* AKUN - DEFAULT KOSONG */}
           <label style={{ fontSize: 13, fontWeight: 'bold' }}>Akun {formJenis === 'pindah' ? 'Asal' : ''}</label>
-          <select value={formAkun} onChange={e => setFormAkun(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd' }}>
+          <select value={formAkun} onChange={e => setFormAkun(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
             <option value="">Pilih Akun</option>
             {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
           </select>
+          {/* TANGGAL - PINDAH KE PALING ATAS, SETELAH AKUN */}
+          <label style={{ fontSize: 13, fontWeight: 'bold' }}>Tanggal</label>
+          <input type="date" value={formTanggal} onChange={e => setFormTanggal(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd' }} />
           {formJenis === 'pindah' && (
             <>
               <label style={{ fontSize: 13, fontWeight: 'bold' }}>Akun Tujuan</label>
-              <select value={formAkunTujuan} onChange={e => setFormAkunTujuan(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd' }}>
+              <select value={formAkunTujuan} onChange={e => setFormAkunTujuan(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
                 <option value="">Pilih Akun Tujuan</option>
                 {akuns.map(a => <option key={a.id} value={a.id}>{a.nama}</option>)}
               </select>
             </>
           )}
           <label style={{ fontSize: 13, fontWeight: 'bold' }}>Kategori</label>
-          <select value={formKategori} onChange={e => setFormKategori(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd' }}>
+          <select value={formKategori} onChange={e => setFormKategori(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
             <option value="">Tanpa Kategori</option>
             {kategoris.map(k => <option key={k.id} value={k.id}>{k.nama || k.name}</option>)}
           </select>
-          <label style={{ fontSize: 13, fontWeight: 'bold' }}>Jumlah (tanpa Rp)</label>
+          {/* JUMLAH AJA - (tanpa Rp) DIHAPUS */}
+          <label style={{ fontSize: 13, fontWeight: 'bold' }}>Jumlah</label>
           <input value={formJumlah} onChange={e => { if (/^[0-9.,]*$/.test(e.target.value)) setFormJumlah(formatKetik(e.target.value)) }} placeholder="0" inputMode="decimal" style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd', textAlign: 'right', fontWeight: 'bold' }} />
           <label style={{ fontSize: 13, fontWeight: 'bold' }}>Keterangan</label>
           <input value={formKet} onChange={e => setFormKet(e.target.value)} placeholder="Keterangan" style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd' }} />
-          <label style={{ fontSize: 13, fontWeight: 'bold' }}>Tanggal</label>
-          <input type="date" value={formTanggal} onChange={e => setFormTanggal(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid #ddd' }} />
           <div style={{ display: 'flex', gap: 8 }}>
             <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
             <button type="button" onClick={tutupForm} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
@@ -302,24 +261,21 @@ export default function Transaksi({ user, tokoId, toko }) {
 
       <b style={{ fontSize: 15 }}>Daftar Transaksi - {namaToko} - {labelJenis}</b>
 
-      {/* FILTER TANGGAL - BATAS SEMINGGU */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginTop: 10, flexWrap: 'wrap' }}>
         <div>
           <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label>
-          <input type="date" value={tglMulai} onChange={e => gantiTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
+          <input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
         </div>
         <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
         <div>
           <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label>
-          <input type="date" value={tglAkhir} onChange={e => gantiTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
+          <input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
         </div>
-        <button onClick={keSemingguTerakhir} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>7 Hari Terakhir</button>
         <span style={{ fontSize: 12, color: '#888', paddingBottom: 8 }}>{filtered.length} transaksi • Total: {fmt(totalFiltered)}</span>
       </div>
-      <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>Histori dibatasi seminggu (7 hari) aja.</div>
 
       {loading && <div style={{ textAlign: 'center', color: '#888', marginTop: 12 }}>Loading...</div>}
-      {!loading && filtered.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10, marginTop: 12 }}>Belum ada transaksi {labelJenis} di 7 hari ini.</div>}
+      {!loading && filtered.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10, marginTop: 12 }}>Belum ada transaksi {labelJenis} di rentang tanggal ini.</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
         {filtered.map(t => {
           const isMasuk = String(t.jenis).toLowerCase() === 'masuk'
