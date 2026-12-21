@@ -97,29 +97,48 @@ export default function Home() {
     setMemoDue((data || []).map((m: any) => m.jatuh_tempo).filter(Boolean))
   }
 
+  // === FIX: user selain admin toko nggak muncul - ambil allowed_tokos fresh dari tabel users ===
+  // Jangan percaya localStorage / Auth doang, soalnya akses toko bisa baru dikasih admin setelah user pernah login.
+  async function ambilProfilFresh(u: any) {
+    try {
+      const email = u?.email || ''
+      if (!email) return u
+      const { data } = await supabase.from('users').select('*').eq('email', email).maybeSingle()
+      if (!data) return u
+      const merged = { ...u, ...data, allowed_tokos: data.allowed_tokos || u?.allowed_tokos || [] }
+      try { localStorage.setItem('user', JSON.stringify(merged)) } catch {}
+      return merged
+    } catch { return u }
+  }
+
   async function cekUser() {
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('user') : null
       if (saved) {
         const u = JSON.parse(saved)
-        setUser(u)
-        loadTokos(u)
+        const fresh = await ambilProfilFresh(u)
+        setUser(fresh)
+        loadTokos(fresh)
         return
       }
     } catch {}
     const { data } = await supabase.auth.getUser()
     if (data?.user) {
-      setUser(data.user)
-      loadTokos(data.user)
+      const fresh = await ambilProfilFresh(data.user)
+      setUser(fresh)
+      loadTokos(fresh)
     } else {
       setLoadingUser(false)
     }
   }
 
-  function handleLoginSuccess(u: any) {
+  async function handleLoginSuccess(u: any) {
     if (u) {
-      setUser(u)
-      try { localStorage.setItem('user', JSON.stringify(u)) } catch {}
+      const fresh = await ambilProfilFresh(u)
+      setUser(fresh)
+      try { localStorage.setItem('user', JSON.stringify(fresh)) } catch {}
+      loadTokos(fresh)
+      return
     }
     loadTokos(u)
   }
