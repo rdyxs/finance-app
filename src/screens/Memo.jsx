@@ -36,7 +36,6 @@ function parseIsiKeItems(raw) {
     return { nama: line, nominal: '' }
   })
 }
-// PECAH ISI JADI 2 KOLOM: NAMA KIRI, NOMINAL KANAN - SEJAJAR SAMA TOTAL, TANPA Rp
 function pecahLine(line) {
   if (line.includes('|')) {
     const [nama, nom] = line.split('|')
@@ -82,6 +81,20 @@ export default function Memo({ user, tokoId, toko }) {
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
   const total = items.reduce((s, it) => s + parseNominal(it.nominal), 0)
+
+  // === AKSES: admin full, user biasa cuma toko yang dikasih akses di Kelola User ===
+  function isAdminUser(u) {
+    if (!u) return false
+    return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
+  }
+  const isAdmin = isAdminUser(user)
+  const bolehAksesToko = isAdmin || (user?.allowed_tokos || []).map(x => String(x)).includes(String(tokoIdNum))
+  // Memo ini beneran punya toko ini?
+  function memoMilikTokoIni(x) {
+    if (!x) return false
+    return String(x.toko_id) === String(tokoIdNum)
+  }
+
   function nilai(m) { return Number(m.jumlah ?? m.nominal ?? m.amount ?? 0) || 0 }
   function isiList(m) {
     const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
@@ -89,26 +102,33 @@ export default function Memo({ user, tokoId, toko }) {
   }
 
   async function load() {
-    if (!tokoIdNum) { setList([]); setLoading(false); return }
+    // === AKSES: toko bukan punya dia -> jangan load apa-apa ===
+    if (!tokoIdNum || !bolehAksesToko) { setList([]); setLoading(false); return }
     setLoading(true)
     const { data, error } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('urutan', { ascending: true }).order('created_at', { ascending: false })
     if (error) { console.log(error); setList([]) } else { setList(data || []) }
     setLoading(false)
   }
-  useEffect(() => { load() }, [tokoId])
+  useEffect(() => { load() }, [tokoId, user?.id])
 
   async function simpanUrutan(arr) {
-    const updates = arr.map((m, idx) => supabase.from('memos').update({ urutan: idx + 1 }).eq('id', m.id))
+    if (!bolehAksesToko) return
+    // Urutan cuma disimpan buat memo yang beneran punya toko ini
+    const bersih = arr.filter(m => memoMilikTokoIni(m))
+    const updates = bersih.map((m, idx) => supabase.from('memos').update({ urutan: idx + 1 }).eq('id', m.id).eq('toko_id', tokoIdNum))
     await Promise.all(updates)
   }
   async function jadikanPertama(m) {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    if (!memoMilikTokoIni(m)) return alert('Memo ini bukan punya toko ini')
     const arr = [m, ...list.filter(x => x.id !== m.id)]
     setList(arr)
     simpanUrutan(arr)
   }
-  function mulaiDrag(id) { setDragId(id) }
+  function mulaiDrag(id) { if (!bolehAksesToko) return; setDragId(id) }
   function dragLewat(id, e) {
     e.preventDefault()
+    if (!bolehAksesToko) return
     if (dragId == null || dragId === id) return
     setDragOverId(id)
     setList(prev => {
@@ -126,6 +146,8 @@ export default function Memo({ user, tokoId, toko }) {
     setDragId(null); setDragOverId(null)
   }
   function tekanTahanMulai(m) {
+    if (!bolehAksesToko) return
+    if (!memoMilikTokoIni(m)) return
     const t = setTimeout(() => { jadikanPertama(m) }, 500)
     setPressTimer(t)
   }
@@ -133,8 +155,13 @@ export default function Memo({ user, tokoId, toko }) {
     if (pressTimer) { clearTimeout(pressTimer); setPressTimer(null) }
   }
 
-  function bukaTambah() { setEditId(null); setJudul(''); setDue(''); setIngatkan(false); setIngatkanHari(3); setItems([{ nama: '', nominal: '' }]); setShowForm(true) }
+  function bukaTambah() {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    setEditId(null); setJudul(''); setDue(''); setIngatkan(false); setIngatkanHari(3); setItems([{ nama: '', nominal: '' }]); setShowForm(true)
+  }
   function bukaEdit(x) {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    if (!memoMilikTokoIni(x)) return alert('Memo ini bukan punya toko ini')
     setEditId(x.id)
     setJudul(x.judul || x.title || x.nama || '')
     setDue(x.jatuh_tempo || x.tanggal_jatuh_tempo || x.due_date || '')
@@ -154,8 +181,13 @@ export default function Memo({ user, tokoId, toko }) {
   }
 
   async function simpan() {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (!judul.trim()) return alert('Judul memo belum diisi')
     if (!tokoIdNum) return alert('Pilih toko dulu')
+    if (editId) {
+      const lama = list.find(x => String(x.id) === String(editId))
+      if (lama && !memoMilikTokoIni(lama)) return alert('Memo ini bukan punya toko ini')
+    }
     const bersih = items.map(it => ({ nama: it.nama.trim(), nominal: parseNominal(it.nominal) })).filter(it => it.nama !== '')
     if (bersih.length === 0) return alert('Isi minimal 1 barang')
     const keterangan = bersih.map(it => it.nominal > 0 ? `${it.nama} | ${fmtID(it.nominal)}` : it.nama).join('\n')
@@ -171,10 +203,22 @@ export default function Memo({ user, tokoId, toko }) {
     tutupForm(); load()
   }
   async function hapus(x) {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    if (!memoMilikTokoIni(x)) return alert('Memo ini bukan punya toko ini')
     if (!confirm(`Yakin hapus memo "${x.judul || x.title || x.nama}"?`)) return
     const { error } = await supabase.from('memos').delete().eq('id', x.id).eq('toko_id', tokoIdNum)
     if (error) return alert(error.message)
     load()
+  }
+
+  // === AKSES: user biasa nyangkut di toko orang lain -> jangan tampilin apa-apa ===
+  if (!bolehAksesToko && tokoIdNum) {
+    return (
+      <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
+        <b style={{ fontSize: 15 }}>Kamu tidak punya akses ke toko ini</b>
+        <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Pilih toko yang dikelola kamu di menu 🏪 Toko.</div>
+      </div>
+    )
   }
 
   return (
@@ -207,7 +251,7 @@ export default function Memo({ user, tokoId, toko }) {
           {items.map((it, idx) => (
             <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
               <input value={it.nama} onChange={e => ubahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
-              <input value={it.nominal} onChange={e => ubahItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+              <input value={it.nominal} onChange={e => ubahItem(idx, 'nominal', e.target.value)} placeholder="0" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
               <button onClick={() => { if (items.length <= 1) { setItems([{ nama: '', nominal: '' }]); return } setItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
             </div>
           ))}
@@ -243,7 +287,6 @@ export default function Memo({ user, tokoId, toko }) {
               onTouchEnd={tekanTahanSelesai}
               onTouchMove={tekanTahanSelesai}
               style={{ background: '#fff', padding: '12px 14px', borderRadius: 10, border: isOver ? '2px dashed #2563eb' : '1px solid #ddd', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-              {/* TANPA PANAH ↑ ↓ LAGI - HEMAT BARIS, LEBIH RAPI */}
               <div onClick={() => bukaEdit(x)}>
                 <b style={{ fontSize: 16, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{judulMemo}</b>
                 {lines.length > 0 && <div style={{ marginTop: 4 }}>
