@@ -11,24 +11,49 @@ export default function Kategori({ user, tokoId, toko }) {
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
 
+  // === AKSES: admin full, user biasa cuma toko yang dikasih akses di Kelola User ===
+  function isAdminUser(u) {
+    if (!u) return false
+    return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
+  }
+  const isAdmin = isAdminUser(user)
+  const bolehAksesToko = isAdmin || (user?.allowed_tokos || []).map(x => String(x)).includes(String(tokoIdNum))
+  // Kategori ini beneran punya toko ini?
+  function kategoriMilikTokoIni(x) {
+    if (!x) return false
+    return String(x.toko_id) === String(tokoIdNum)
+  }
+
   async function load() {
-    if (!tokoIdNum) { setList([]); setLoading(false); return }
+    // === AKSES: toko bukan punya dia -> jangan load apa-apa ===
+    if (!tokoIdNum || !bolehAksesToko) { setList([]); setLoading(false); return }
     setLoading(true)
     const { data, error } = await supabase.from('kategoris').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
     if (error) { console.log(error); setList([]) } else { setList(data || []) }
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [tokoId])
+  useEffect(() => { load() }, [tokoId, user?.id])
 
-  function bukaTambah() { setEditId(null); setNama(''); setShowForm(true) }
-  function bukaEdit(x) { setEditId(x.id); setNama(x.nama); setShowForm(true) }
+  function bukaTambah() {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    setEditId(null); setNama(''); setShowForm(true)
+  }
+  function bukaEdit(x) {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    if (!kategoriMilikTokoIni(x)) return alert('Kategori ini bukan punya toko ini')
+    setEditId(x.id); setNama(x.nama); setShowForm(true)
+  }
   function tutupForm() { setShowForm(false); setEditId(null); setNama('') }
 
   async function simpan() {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (!nama.trim()) return alert('Nama kategori belum diisi')
     if (!tokoIdNum) return alert('Pilih toko dulu')
     if (editId) {
+      // Cek dulu kategori yang di-edit beneran punya toko ini
+      const lama = list.find(x => String(x.id) === String(editId))
+      if (lama && !kategoriMilikTokoIni(lama)) return alert('Kategori ini bukan punya toko ini')
       const { error } = await supabase.from('kategoris').update({ nama: nama.trim() }).eq('id', editId).eq('toko_id', tokoIdNum)
       if (error) return alert(error.message)
     } else {
@@ -39,10 +64,24 @@ export default function Kategori({ user, tokoId, toko }) {
   }
 
   async function hapus(id) {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    // Cek dulu kategori yang dihapus beneran punya toko ini
+    const lama = list.find(x => String(x.id) === String(id))
+    if (lama && !kategoriMilikTokoIni(lama)) return alert('Kategori ini bukan punya toko ini')
     if (!confirm('Yakin hapus kategori ini?')) return
     const { error } = await supabase.from('kategoris').delete().eq('id', id).eq('toko_id', tokoIdNum)
     if (error) return alert(error.message)
     load()
+  }
+
+  // === AKSES: user biasa nyangkut di toko orang lain -> jangan tampilin apa-apa ===
+  if (!bolehAksesToko && tokoIdNum) {
+    return (
+      <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
+        <b style={{ fontSize: 15 }}>Kamu tidak punya akses ke toko ini</b>
+        <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Pilih toko yang dikelola kamu di menu 🏪 Toko.</div>
+      </div>
+    )
   }
 
   return (
