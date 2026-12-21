@@ -40,8 +40,6 @@ export default function Transaksi({ user, tokoId, toko }) {
   const [kategoris, setKategoris] = useState([])
   const [list, setList] = useState([])
   const [loading, setLoading] = useState(true)
-  const [jenis, setJenis] = useState('masuk')
-  // === FORM LANGSUNG MUNCUL PAS BUKA MENU TRANSAKSI ===
   const [showForm, setShowForm] = useState(true)
   const [editId, setEditId] = useState(null)
 
@@ -88,11 +86,9 @@ export default function Transaksi({ user, tokoId, toko }) {
     return k ? (k.nama || k.name) : '-'
   }
 
-  // === RESET FORM JADI TAMBAH BARU (FORM TETEP MUNCUL, NGGAK ILANG) ===
   function resetKeTambah() {
     setEditId(null)
     setFormJenis('masuk')
-    setJenis('masuk')
     setFormAkun('')
     setFormAkunTujuan('')
     setFormKategori('')
@@ -120,15 +116,12 @@ export default function Transaksi({ user, tokoId, toko }) {
   }
   useEffect(() => { load() }, [tokoId, user?.id])
 
+  // === DAFTAR DIGABUNG: MASUK + KELUAR + PINDAH DANA, CUMA FILTER TANGGAL ===
   const filteredAsc = useMemo(() => {
     const f = list.filter(t => {
       const tgl = String(t.tanggal || '').slice(0, 10)
       if (tglMulai && tgl < tglMulai) return false
       if (tglAkhir && tgl > tglAkhir) return false
-      const j = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
-      if (jenis === 'masuk') return j === 'masuk' && !isPindah(t)
-      if (jenis === 'keluar') return j === 'keluar' && !isPindah(t)
-      if (jenis === 'pindah') return isPindah(t)
       return true
     })
     let saldo = list.filter(t => String(t.tanggal || '').slice(0, 10) < tglMulai).reduce((s, t) => s + (String(t.jenis).toLowerCase() === 'masuk' ? nilai(t) : -nilai(t)), 0)
@@ -137,7 +130,7 @@ export default function Transaksi({ user, tokoId, toko }) {
       saldo += String(t.jenis).toLowerCase() === 'masuk' ? j : -j
       return { ...t, saldoJalan: saldo }
     })
-  }, [list, jenis, tglMulai, tglAkhir])
+  }, [list, tglMulai, tglAkhir])
 
   const filtered = useMemo(() => [...filteredAsc].reverse(), [filteredAsc])
   const totalFiltered = filteredAsc.reduce((s, t) => s + nilai(t), 0)
@@ -145,7 +138,7 @@ export default function Transaksi({ user, tokoId, toko }) {
   function bukaTambah(j) {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     resetKeTambah()
-    if (j) { setFormJenis(j); setJenis(j) }
+    if (j) setFormJenis(j)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   function bukaEdit(t) {
@@ -154,7 +147,6 @@ export default function Transaksi({ user, tokoId, toko }) {
     setEditId(t.id)
     const j = isPindah(t) ? 'pindah' : String(t.jenis).toLowerCase()
     setFormJenis(j)
-    setJenis(j)
     setFormAkun(String(t.akun_id ?? t.akun ?? ''))
     setFormKategori(String(t.kategori_id ?? t.kategori ?? ''))
     setFormJumlah(parseNominal(String(nilai(t))).toLocaleString('id-ID'))
@@ -171,7 +163,6 @@ export default function Transaksi({ user, tokoId, toko }) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   function tutupForm() {
-    // Batal = balik jadi Tambah baru, form tetep muncul
     resetKeTambah()
   }
 
@@ -255,8 +246,6 @@ export default function Transaksi({ user, tokoId, toko }) {
     resetKeTambah(); load()
   }
 
-  const labelJenis = jenis === 'masuk' ? 'Masuk' : jenis === 'keluar' ? 'Keluar' : 'Pindah Dana'
-
   if (!bolehAksesToko && tokoIdNum) {
     return (
       <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
@@ -268,14 +257,13 @@ export default function Transaksi({ user, tokoId, toko }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      {/* === BARIS TOMBOL ATAS DIHILANGIN - FORM LANGSUNG MUNCUL === */}
-
       {showForm && (
         <form onSubmit={simpan} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-          <b>{editId ? 'Edit Transaksi' : 'Tambah Transaksi'}</b>
+          {/* === JUDUL BIRU === */}
+          <b style={{ color: '#2563eb', fontSize: 16 }}>{editId ? 'Edit Transaksi' : 'Tambah Transaksi'}</b>
           <div style={{ display: 'flex', gap: 6 }}>
             {['masuk', 'keluar', 'pindah'].map(j => (
-              <button key={j} type="button" onClick={() => { setFormJenis(j); setJenis(j) }} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: formJenis === j ? '#2563eb' : '#f3f4f6', color: formJenis === j ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase' }}>{j === 'pindah' ? 'Pindah Dana' : j}</button>
+              <button key={j} type="button" onClick={() => setFormJenis(j)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: formJenis === j ? '#2563eb' : '#f3f4f6', color: formJenis === j ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase' }}>{j === 'pindah' ? 'Pindah Dana' : j}</button>
             ))}
           </div>
           <label style={{ fontSize: 13, fontWeight: 'bold' }}>Akun {formJenis === 'pindah' ? 'Asal' : ''}</label>
@@ -313,7 +301,8 @@ export default function Transaksi({ user, tokoId, toko }) {
         </form>
       )}
 
-      <b style={{ fontSize: 15 }}>Daftar Transaksi - {namaToko} - {labelJenis}</b>
+      {/* === DAFTAR GABUNG - NGGAK ADA LAGI "- MASUK" DI BELAKANG === */}
+      <b style={{ fontSize: 15 }}>Daftar Transaksi - {namaToko}</b>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginTop: 10, flexWrap: 'wrap' }}>
         <div>
@@ -329,7 +318,7 @@ export default function Transaksi({ user, tokoId, toko }) {
       </div>
 
       {loading && <div style={{ textAlign: 'center', color: '#888', marginTop: 12 }}>Loading...</div>}
-      {!loading && filtered.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10, marginTop: 12 }}>Belum ada transaksi {labelJenis} di rentang tanggal ini.</div>}
+      {!loading && filtered.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10, marginTop: 12 }}>Belum ada transaksi di rentang tanggal ini.</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
         {filtered.map(t => {
           const isMasuk = String(t.jenis).toLowerCase() === 'masuk'
