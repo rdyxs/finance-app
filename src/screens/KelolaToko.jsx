@@ -2,51 +2,50 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 
-function normalizeMenus(raw) {
-  if (!raw) return {}
-  if (Array.isArray(raw)) {
-    const o = {}
-    raw.forEach(m => { o[m] = ['read'] })
-    return o
-  }
-  return raw || {}
-}
-function isAdminUser(u) {
-  if (!u) return false
-  return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
-}
-function formatTanggal(iso) {
-  if (!iso) return '-'
-  try {
-    return new Date(iso).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-  } catch { return iso }
-}
-
 export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChanged }) {
   const [list, setList] = useState([])
-  const [allUsers, setAllUsers] = useState([])
+  const [allUsers, setAllUsers] = useState([]) // dari app_users
   const [loading, setLoading] = useState(true)
+  const [nama, setNama] = useState('')
+  const [selectedUsers, setSelectedUsers] = useState([]) // array id user (app_users.id)
   const [showForm, setShowForm] = useState(false)
-  const [isTambah, setIsTambah] = useState(true)
   const [editId, setEditId] = useState(null)
   const [editNama, setEditNama] = useState('')
-  const [editIsActive, setEditIsActive] = useState(true)
+  const [editUsers, setEditUsers] = useState([])
 
-  // Ganti password - per user di toko itu
-  const [userGantiPw, setUserGantiPw] = useState(null) // id user
+  // === GANTI PASSWORD SENDIRI ===
   const [passwordBaru, setPasswordBaru] = useState('')
+  const [showGantiPw, setShowGantiPw] = useState(false)
 
-  // === HAK AKSES MENU TOKO - DARI KELOLA USER ===
+  // === AKSES: admin full, user biasa cuma toko yang dikasih akses ===
+  function isAdminUser(u) {
+    if (!u) return false
+    return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
+  }
   const isAdmin = isAdminUser(user)
-  const perms = isAdmin ? ['read', 'add', 'edit', 'delete'] : (normalizeMenus(user?.allowed_menus)['toko'] || [])
-  const canRead = perms.includes('read')
-  const canAdd = perms.includes('add')
-  const canEdit = perms.includes('edit')
-  const canDelete = perms.includes('delete')
+  // User biasa boleh liat toko ini nggak? Admin boleh semua.
+  function bolehLihatToko(tokoIdX) {
+    if (isAdmin) return true
+    const boleh = (user?.allowed_tokos || []).map(x => String(x))
+    return boleh.includes(String(tokoIdX))
+  }
 
-  // Toko yang boleh dilihat user ini
-  const allowedTokoIds = isAdmin ? null : (user?.allowed_tokos || []).map(x => String(x))
+  // NAMA TAMPILAN USER: nama (email) - misal: lopoo (lopoo@gmail.com)
+  function labelUser(u) {
+    if (!u) return '-'
+    if (u.nama && u.email && u.nama !== u.email) return `${u.nama} (${u.email})`
+    return u.nama || u.email || String(u.id)
+  }
+  function namaUser(u) {
+    return u.nama || u.email || String(u.id || '')
+  }
+  function fmtTgl(s) {
+    if (!s) return '-'
+    try { return new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
+    catch { return s }
+  }
 
+  // USER YANG BISA AKSES TOKO INI = YANG allowed_tokos-NYA ADA ID TOKO INI
   function usersUntukToko(tokoIdX) {
     return allUsers.filter(u => {
       const arr = u.allowed_tokos || []
@@ -55,16 +54,24 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
     })
   }
 
+  async function loadUsers() {
+    const { data, error } = await supabase.from('app_users').select('*').order('created_at', { ascending: false })
+    if (!error && data) { setAllUsers(data); return data }
+    console.log('app_users error', error)
+    setAllUsers([]); return []
+  }
+
   async function load() {
     setLoading(true)
     const [rToko, rUser] = await Promise.all([
       supabase.from('tokos').select('*').order('created_at', { ascending: false }),
       supabase.from('app_users').select('*').order('created_at', { ascending: false })
     ])
+    // === AKSES: user biasa cuma liat toko yang dikasih akses ===
     let tokos = rToko.error ? [] : (rToko.data || [])
-    // Filter: cuma toko yang user boleh akses
-    if (!isAdmin && allowedTokoIds) {
-      tokos = tokos.filter(t => allowedTokoIds.includes(String(t.id)))
+    if (!isAdmin) {
+      const boleh = (user?.allowed_tokos || []).map(x => String(x))
+      tokos = tokos.filter(t => boleh.includes(String(t.id)))
     }
     setList(tokos)
     if (!rUser.error) setAllUsers(rUser.data || [])
@@ -72,122 +79,175 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
   }
   useEffect(() => { load() }, [user?.id])
 
-  // === CENTANG AKTIF / NONAKTIF - CUMA KALAU PUNYA EDIT ===
-  async function toggleAktif(t, e) {
-    e.stopPropagation()
-    if (!canEdit) return
-    const baru = t.is_active === false ? true : false
-    setList(prev => prev.map(x => x.id === t.id ? { ...x, is_active: baru } : x))
-    const { error } = await supabase.from('tokos').update({ is_active: baru }).eq('id', t.id)
-    if (error) {
-      alert(error.message)
-      setList(prev => prev.map(x => x.id === t.id ? { ...x, is_active: !baru } : x))
-    } else if (onTokoChanged) onTokoChanged()
+  function toggleUser(userId, checked, isEdit) {
+    if (!isAdmin) return // user biasa nggak boleh ganti user toko
+    if (isEdit) setEditUsers(prev => checked ? [...prev, userId] : prev.filter(x => String(x) !== String(userId)))
+    else setSelectedUsers(prev => checked ? [...prev, userId] : prev.filter(x => String(x) !== String(userId)))
+  }
+  function pilihSemua(isEdit) {
+    if (!isAdmin) return
+    const semua = allUsers.map(u => u.id)
+    if (isEdit) setEditUsers(semua)
+    else setSelectedUsers(semua)
+  }
+  function hapusSemua(isEdit) {
+    if (!isAdmin) return
+    if (isEdit) setEditUsers([])
+    else setSelectedUsers([])
+  }
+
+  // SYNC KE app_users: USER YANG DICENTANG -> allowed_tokos DITAMBAH ID TOKO INI
+  async function syncAksesToko(tokoIdX, userIdsTerpilih) {
+    if (!isAdmin) return // user biasa nggak boleh sync akses
+    const terpilihSet = new Set((userIdsTerpilih || []).map(x => String(x)))
+    for (const u of allUsers) {
+      const lama = Array.isArray(u.allowed_tokos) ? u.allowed_tokos.map(x => String(x)) : []
+      const mauPunya = terpilihSet.has(String(u.id))
+      const sudahPunya = lama.includes(String(tokoIdX))
+      if (mauPunya === sudahPunya) continue
+      let baru
+      if (mauPunya) baru = [...lama, tokoIdX]
+      else baru = lama.filter(x => String(x) !== String(tokoIdX))
+      const baruNum = baru.map(x => Number(x)).filter(n => !isNaN(n))
+      await supabase.from('app_users').update({ allowed_tokos: baruNum }).eq('id', u.id)
+    }
   }
 
   function bukaTambah() {
-    setIsTambah(true); setEditId(null); setEditNama(''); setEditIsActive(true); setShowForm(true)
+    if (!isAdmin) return alert('Kamu tidak punya akses Tambah Toko')
+    setEditId(null); setNama(''); setSelectedUsers([])
+    setShowForm(true); setShowGantiPw(false); setPasswordBaru('')
+    loadUsers()
   }
   function bukaEdit(t) {
-    if (!canEdit) return
-    setIsTambah(false); setEditId(t.id); setEditNama(t.nama || t.name || ''); setEditIsActive(t.is_active !== false); setShowForm(true)
+    // User biasa: cuma boleh edit toko yang dikasih akses ke dia
+    if (!bolehLihatToko(t.id)) return alert('Kamu tidak punya akses ke toko ini')
+    setEditId(t.id); setEditNama(t.nama || t.name || '')
+    setEditUsers(usersUntukToko(t.id).map(u => u.id))
+    setShowForm(true); setShowGantiPw(false); setPasswordBaru('')
   }
   function tutupForm() {
-    setShowForm(false); setEditId(null); setEditNama(''); setEditIsActive(true); setUserGantiPw(null); setPasswordBaru('')
+    setShowForm(false); setEditId(null); setNama(''); setSelectedUsers([]); setEditNama(''); setEditUsers([]); setShowGantiPw(false); setPasswordBaru('')
   }
 
   async function simpanTambah() {
-    if (!editNama.trim()) return alert('Nama toko belum diisi')
-    const { data, error } = await supabase.from('tokos').insert([{ nama: editNama.trim(), is_active: editIsActive }]).select().single()
+    if (!isAdmin) return alert('Kamu tidak punya akses Tambah Toko')
+    if (!nama.trim()) return alert('Nama toko belum diisi')
+    const { data, error } = await supabase.from('tokos').insert([{ nama: nama.trim(), is_active: true }]).select().single()
     if (error) return alert(error.message)
-    // Toko baru langsung dikasih ke admin + user yang bikin (biar langsung keliatan)
-    if (!isAdmin && user?.id) {
-      const lama = Array.isArray(user.allowed_tokos) ? user.allowed_tokos : []
-      await supabase.from('app_users').update({ allowed_tokos: [...lama, Number(data.id)] }).eq('id', user.id)
-    }
+    if (selectedUsers.length > 0) await syncAksesToko(data.id, selectedUsers)
     tutupForm(); load(); if (onTokoChanged) onTokoChanged()
   }
 
   async function simpanEdit() {
-    // EDIT CUMA GANTI NAMA TOKO + AKTIF, NGGAK UBAH USER
+    if (!bolehLihatToko(editId)) return alert('Kamu tidak punya akses ke toko ini')
     if (!editNama.trim()) return alert('Nama toko belum diisi')
-    const { error } = await supabase.from('tokos').update({ nama: editNama.trim(), is_active: editIsActive }).eq('id', editId)
-    if (error) return alert(error.message)
+    // === USER BIASA: CUMA GANTI NAMA DOANG. ADMIN: GANTI NAMA + USER ===
+    if (isAdmin) {
+      const { error } = await supabase.from('tokos').update({ nama: editNama.trim() }).eq('id', editId)
+      if (error) return alert(error.message)
+      await syncAksesToko(editId, editUsers)
+    } else {
+      const { error } = await supabase.from('tokos').update({ nama: editNama.trim() }).eq('id', editId)
+      if (error) return alert(error.message)
+      // is_active, user, dll NGGAK DIUBAH - biar nggak bisa diakalin
+    }
     tutupForm(); load(); if (onTokoChanged) onTokoChanged()
   }
 
-  async function hapusToko(t) {
-    if (!canDelete) return
-    if (!confirm(`Yakin hapus toko "${t.nama || t.name}"? Semua data toko ini ikut terhapus?`)) return
+  // === GANTI PASSWORD SENDIRI ===
+  async function simpanPassword() {
+    if (!passwordBaru.trim()) return alert('Password baru belum diisi')
+    if (passwordBaru.trim().length < 3) return alert('Password minimal 3 karakter')
+    const { error } = await supabase.from('app_users').update({ password: passwordBaru.trim() }).eq('id', user.id)
+    if (error) return alert(error.message)
+    alert('Password berhasil diganti')
+    setPasswordBaru(''); setShowGantiPw(false)
+  }
+
+  async function hapus(t) {
+    if (!isAdmin) return alert('Kamu tidak punya akses Hapus Toko')
+    if (!confirm(`Yakin hapus toko "${t.nama || t.name}"?`)) return
     const { error } = await supabase.from('tokos').delete().eq('id', t.id)
     if (error) return alert(error.message)
     load(); if (onTokoChanged) onTokoChanged()
   }
 
-  // === GANTI PASSWORD USER SENDIRI / USER DI TOKO ITU ===
-  async function simpanPasswordUser(u) {
-    if (!passwordBaru.trim()) return alert('Password baru belum diisi')
-    // User biasa cuma boleh ganti password sendiri, admin boleh gantiin siapa aja
-    if (!isAdmin && String(u.id) !== String(user?.id)) return alert('Kamu hanya bisa ganti password sendiri')
-    const { error } = await supabase.from('app_users').update({ password: passwordBaru.trim() }).eq('id', u.id)
-    if (error) return alert(error.message)
-    alert(`Password ${u.email || u.nama} berhasil diganti`)
-    setUserGantiPw(null); setPasswordBaru('')
+  async function toggleAktif(t) {
+    if (!isAdmin) return alert('Hanya admin yang bisa ganti Aktif / Nonaktif toko')
+    const baru = t.is_active === false ? true : false
+    setList(prev => prev.map(x => x.id === t.id ? { ...x, is_active: baru } : x))
+    const { error } = await supabase.from('tokos').update({ is_active: baru }).eq('id', t.id)
+    if (error) { alert(error.message); setList(prev => prev.map(x => x.id === t.id ? { ...x, is_active: !baru } : x)) }
+    else if (onTokoChanged) onTokoChanged()
   }
 
   if (loading) return <div style={{ padding: 16, textAlign: 'center' }}>Memuat...</div>
-  if (!canRead) return <div style={{ padding: 16, textAlign: 'center', color: '#888' }}>Kamu tidak punya akses Lihat menu Kelola Toko</div>
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <b style={{ color: '#2563eb', fontSize: 16 }}>🏪 Kelola Toko</b>
-        {canAdd && (
-          <button onClick={showForm && isTambah ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && isTambah ? 'Tutup' : '+ Tambah Toko'}</button>
-        )}
+        {/* === AKSES: tombol Tambah cuma buat admin === */}
+        {isAdmin && <button onClick={showForm && !editId ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && !editId ? 'Tutup' : '+ Tambah Toko'}</button>}
       </div>
 
       {showForm && (
         <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-          <b style={{ fontSize: 14 }}>{isTambah ? 'Tambah Toko' : 'Edit Toko - Ganti Nama Saja'}</b>
+          <b style={{ fontSize: 14 }}>{editId ? (isAdmin ? 'Edit Toko' : 'Edit Nama Toko Saya') : 'Tambah Toko'}</b>
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Nama Toko</label>
-          <input value={editNama} onChange={e => setEditNama(e.target.value)} placeholder="Nama toko" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box' }} />
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>
-            <input type="checkbox" checked={editIsActive} onChange={e => setEditIsActive(e.target.checked)} /> Toko Aktif
-          </label>
-          <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>Kalau tidak aktif, toko tidak muncul di pilihan user biasa.</div>
+          <input value={editId ? editNama : nama} onChange={e => editId ? setEditNama(e.target.value) : setNama(e.target.value)} placeholder="Nama toko" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box' }} />
+          {!isAdmin && editId && <div style={{ fontSize: 12, color: '#888' }}>Kamu hanya bisa ganti nama toko yang dikelola kamu. User & status toko diatur admin.</div>}
 
-          {/* User yang akses toko ini + ganti password */}
-          {!isTambah && (
+          {/* === PILIH USER - CUMA ADMIN === */}
+          {isAdmin && (
             <>
-              <b style={{ display: 'block', fontSize: 13, marginTop: 14 }}>User yang mengakses toko ini</b>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+                <b style={{ fontSize: 13 }}>User yang bisa akses toko ini</b>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button onClick={() => pilihSemua(!!editId)} style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#eef2ff', fontSize: 11, fontWeight: 'bold', cursor: 'pointer' }}>Pilih Semua</button>
+                  <button onClick={() => hapusSemua(!!editId)} style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#fee2e2', fontSize: 11, fontWeight: 'bold', cursor: 'pointer' }}>Hapus Semua</button>
+                </div>
+              </div>
               <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 6 }}>
-                {usersUntukToko(editId).map((u, idx) => (
-                  <div key={u.id} style={{ padding: '10px', borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 13, fontWeight: 'bold' }}>{u.email || u.nama} {String(u.id) === String(user?.id) ? '(Kamu)' : ''}</span>
-                      {(isAdmin || String(u.id) === String(user?.id)) && (
-                        <button onClick={() => { setUserGantiPw(String(userGantiPw) === String(u.id) ? null : u.id); setPasswordBaru('') }} style={{ padding: '4px 10px', borderRadius: 20, border: 'none', background: '#f0f7ff', color: '#2563eb', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>Ganti Password</button>
-                      )}
-                    </div>
-                    {String(userGantiPw) === String(u.id) && (
-                      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                        <input type="password" value={passwordBaru} onChange={e => setPasswordBaru(e.target.value)} placeholder="Password baru" style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box' }} />
-                        <button onClick={() => simpanPasswordUser(u)} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
-                      </div>
-                    )}
-                  </div>
+                {allUsers.map((u, idx) => (
+                  <label key={u.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '10px', fontSize: 13, borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={(editId ? editUsers : selectedUsers).map(x => String(x)).includes(String(u.id))} onChange={e => toggleUser(u.id, e.target.checked, !!editId)} /> {labelUser(u)}
+                  </label>
                 ))}
-                {usersUntukToko(editId).length === 0 && <div style={{ padding: 10, fontSize: 13, color: '#888' }}>Belum ada user yang bisa akses</div>}
+                {allUsers.length === 0 && <div style={{ padding: 10, fontSize: 13, color: '#888' }}>Belum ada user</div>}
               </div>
             </>
           )}
 
+          {/* === GANTI PASSWORD - BUAT USER BIASA DI FORM EDIT-NYA === */}
+          {editId && !isAdmin && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+                <b style={{ fontSize: 13 }}>Password Saya</b>
+                <button onClick={() => { setShowGantiPw(!showGantiPw); setPasswordBaru('') }} style={{ padding: '4px 10px', borderRadius: 20, border: 'none', background: '#f0f7ff', color: '#2563eb', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>{showGantiPw ? 'Tutup' : 'Ganti Password'}</button>
+              </div>
+              {showGantiPw && (
+                <div style={{ background: '#f0f7ff', padding: 12, borderRadius: 8, marginTop: 8 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Password Baru ({user?.email || user?.nama})</label>
+                  <input type="password" value={passwordBaru} onChange={e => setPasswordBaru(e.target.value)} placeholder="Password baru" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box' }} />
+                  <button onClick={simpanPassword} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan Password Baru</button>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* === INFO USER TOKO INI - DITAMPILIN AJA, NGGAK BISA DIUBAH BUAT USER BIASA === */}
+          {editId && (
+            <div style={{ marginTop: 12, fontSize: 12, color: '#888' }}>
+              User yang bisa akses: {usersUntukToko(editId).length > 0 ? usersUntukToko(editId).map(u => namaUser(u)).join(', ') : 'Belum ada user'}
+            </div>
+          )}
+
           <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-            <button onClick={isTambah ? simpanTambah : simpanEdit} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
-            {!isTambah && canDelete && (
-              <button onClick={() => hapusToko({ id: editId, nama: editNama })} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button>
-            )}
+            <button onClick={editId ? simpanEdit : simpanTambah} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            {/* Hapus cuma admin */}
+            {editId && isAdmin && <button onClick={() => hapus({ id: editId, nama: editNama })} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button>}
             <button onClick={tutupForm} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fda4af', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
           </div>
         </div>
@@ -197,29 +257,31 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {list.map(t => {
           const aktif = t.is_active !== false
-          const sedangDipilih = String(t.id) === String(tokoId)
+          const isPilih = String(t.id) === String(tokoId)
           const usersToko = usersUntukToko(t.id)
+          const namaToko = t.nama || t.name || `Toko ${t.id}`
           return (
-            <div key={t.id} style={{ background: '#fff', padding: 12, borderRadius: 10, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', border: sedangDipilih ? '2px solid #2563eb' : '1px solid transparent', opacity: aktif ? 1 : 0.6 }}>
+            <div key={t.id} style={{ background: '#fff', padding: 12, borderRadius: 10, boxShadow: '0 2px 8px rgba(0,0,0,0.04)', border: isPilih ? '2px solid #2563eb' : '1px solid #eee', opacity: aktif ? 1 : 0.6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                <div>
-                  <b style={{ fontSize: 14 }}>{t.nama || t.name}</b>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b style={{ fontSize: 15, textTransform: 'uppercase' }}>{namaToko}</b>
                   <div style={{ fontSize: 12, color: aktif ? '#16a34a' : '#888', fontWeight: 'bold' }}>• {aktif ? 'Aktif' : 'Nonaktif'}</div>
-                  <div style={{ fontSize: 12, color: '#888' }}>{formatTanggal(t.created_at)}</div>
-                  <div style={{ fontSize: 12, color: '#2563eb', marginTop: 2 }}>
-                    User: {usersToko.length > 0 ? usersToko.map(u => u.email || u.nama).join(', ') : 'Belum ada user yang bisa akses'}
+                  <div style={{ fontSize: 12, color: '#888' }}>{fmtTgl(t.created_at)}</div>
+                  <div style={{ fontSize: 12, color: '#2563eb' }}>
+                    User: {usersToko.length > 0 ? usersToko.map(u => namaUser(u)).join(', ') : 'Belum ada user yang bisa akses'}
                   </div>
-                  {sedangDipilih && <div style={{ fontSize: 12, color: '#2563eb', fontWeight: 'bold', marginTop: 2 }}>✓ Sedang dipilih</div>}
+                  {isPilih && <div style={{ fontSize: 12, color: '#2563eb', fontWeight: 'bold' }}>✓ Sedang dipilih</div>}
                 </div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  {canEdit && (
-                    <label onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>
-                      <input type="checkbox" checked={aktif} onChange={(e) => toggleAktif(t, e)} /> Aktif
+                <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {/* Centang Aktif cuma admin */}
+                  {isAdmin && (
+                    <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={!!aktif} onChange={() => toggleAktif(t)} /> Aktif
                     </label>
                   )}
-                  <button onClick={() => onPilihToko && onPilihToko(t)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef2ff', color: '#333', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>Pilih</button>
-                  {canEdit && <button onClick={() => bukaEdit(t)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef2ff', color: '#333', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>Edit</button>}
-                  {canDelete && <button onClick={() => hapusToko(t)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#fee2e2', color: '#dc2626', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button>}
+                  <button onClick={() => { if (onPilihToko) onPilihToko(t.id) }} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer', fontWeight: 'bold' }}>Pilih</button>
+                  <button onClick={() => bukaEdit(t)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
+                  {isAdmin && <button onClick={() => hapus(t)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}>Hapus</button>}
                 </div>
               </div>
             </div>
