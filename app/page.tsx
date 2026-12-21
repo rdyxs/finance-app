@@ -25,7 +25,6 @@ export default function Home() {
   const [showToko, setShowToko] = useState(false)
   const [dashboardKey, setDashboardKey] = useState(0)
   const [showExitConfirm, setShowExitConfirm] = useState(false)
-  const allowExitRef = useRef(false)
   const menuRef = useRef(menu)
   menuRef.current = menu
   const [branding, setBranding] = useState({ logo: '', logoImg: '', judul: 'APK KUG', keterangan: 'Kelola keuangan dengan gampang' })
@@ -104,7 +103,6 @@ export default function Home() {
       if (saved) {
         const u = JSON.parse(saved)
         setUser(u)
-        // === FIX REFRESH KOSONG: kirim u langsung, jangan nunggu setUser (setUser itu telat) ===
         loadTokos(u)
         return
       }
@@ -127,7 +125,6 @@ export default function Home() {
   }
 
   async function loadTokos(uOverride?: any) {
-    // === FIX REFRESH KOSONG: pakai user yang dikirim, bukan user state yang masih kosong ===
     const cu = uOverride || user
     const { data } = await supabase.from('tokos').select('*').order('nama', { ascending: true })
     const semua = data || []
@@ -165,40 +162,52 @@ export default function Home() {
     setShowProfile(false)
   }
 
-  // === CEGAH TOMBOL BALIK HP LANGSUNG KELUAR (PAKAI MODAL, BUKAN confirm() - confirm() DI HP DI-BLOCK) ===
+  // === CEGAH TOMBOL BALIK HP LANGSUNG KELUAR - PAKAI PERINGATAN BAWAAN BROWSER (PALING AMPUH DI BRAVE/CHROME HP) ===
+  // - Lagi di menu lain -> Balik = balik ke Dashboard dulu, nggak keluar, nggak ada peringatan.
+  // - Udah di Dashboard -> Balik = browser munculin "Leave site? / Tinggalkan situs?" bawaan HP. Pencet Batal = tetep di dalam.
+  const allowExitRef = useRef(false)
+
+  // 1) Jebak history 2 lapis biar Balik pertama selalu ketangkep
   useEffect(() => {
     if (!user) return
-    // Jebak 1x di awal biar tombol Balik ketangkep
-    try { window.history.pushState({ apkKug: true }, '') } catch {}
+    try { window.history.pushState({ apkKug: 1 }, ''); window.history.pushState({ apkKug: 2 }, '') } catch {}
     function onBack() {
-      // Kalau user udah pencet "Ya, Keluar" di modal, biarin keluar beneran
       if (allowExitRef.current) return
-      // === KUNCINYA: langsung pushState lagi DULUAN, sebelum modal muncul. Jadi Balik-nya ketahan. ===
-      try { window.history.pushState({ apkKug: true }, '') } catch {}
+      try { window.history.pushState({ apkKug: 2 }, '') } catch {}
       if (menuRef.current !== 'dashboard') {
-        // Lagi di menu lain -> Balik ke Dashboard dulu, jangan keluar, jangan muncul modal
         setMenu('dashboard')
         try { localStorage.setItem('menu_terpilih', 'dashboard') } catch {}
         window.scrollTo({ top: 0, behavior: 'smooth' })
         return
       }
-      // Udah di Dashboard -> tampilin modal peringatan, jangan langsung keluar
       setShowExitConfirm(true)
     }
     window.addEventListener('popstate', onBack)
     return () => window.removeEventListener('popstate', onBack)
   }, [user])
 
+  // 2) Peringatan bawaan browser - ini yang muncul di Brave/Chrome HP, nggak bisa di-block
+  useEffect(() => {
+    if (!user) return
+    function onBeforeUnload(e: any) {
+      if (menu !== 'dashboard') return
+      if (allowExitRef.current) return
+      e.preventDefault()
+      e.returnValue = ''
+      return ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [user, menu])
+
   function batalKeluar() {
     setShowExitConfirm(false)
-    try { window.history.pushState({ apkKug: true }, '') } catch {}
+    try { window.history.pushState({ apkKug: 2 }, '') } catch {}
   }
   function yakinKeluar() {
     setShowExitConfirm(false)
     allowExitRef.current = true
-    try { window.history.back() } catch {}
-    // Kalau history.back() nggak keluar-keluar (misal dibuka dari shortcut), paksa mundur 1 lagi
-    setTimeout(() => { try { window.history.back() } catch {} }, 100)
+    try { window.history.back(); setTimeout(() => { try { window.history.back() } catch {} }, 100) } catch {}
   }
 
   async function pindahMenu(next: string) {
