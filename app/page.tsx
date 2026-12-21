@@ -97,28 +97,45 @@ export default function Home() {
     setMemoDue((data || []).map((m: any) => m.jatuh_tempo).filter(Boolean))
   }
 
-  // === FIX AKSES TOKO USER BIASA - COBA SEMUA NAMA KOLOM + DEBUG ===
+  // === FIX AKSES TOKO: tabel users NGGAK ADA di Supabase Boss - coba semua nama tabel yang mungkin ===
   async function ambilProfilFresh(u: any) {
     try {
       const email = (u?.email || '').trim()
-      if (!email) { setDebugAkses('email kosong di user'); return u }
-      // Coba by email dulu, kalau gagal coba by nama (soalnya ada Login yang nyimpen nama bukan email)
-      let data: any = null, error: any = null
-      const r1 = await supabase.from('users').select('*').eq('email', email).maybeSingle()
-      data = r1.data; error = r1.error
-      if (!data && !error && u?.nama) {
-        const r2 = await supabase.from('users').select('*').eq('nama', u.nama).maybeSingle()
-        if (r2.data) { data = r2.data; error = null }
+      const nama = (u?.nama || u?.username || u?.name || '').trim()
+      if (!email && !nama) { setDebugAkses('email + nama kosong'); return u }
+      // Daftar nama tabel yang mungkin dipake Kelola User / Login di project Boss
+      const namaTabelList = ['users', 'user', 'pengguna', 'profiles', 'profile', 'karyawan', 'members', 'akun_user', 'app_users', 'data_user', 'master_user']
+      let lastError = ''
+      for (const tbl of namaTabelList) {
+        // Coba by email
+        if (email) {
+          const r = await supabase.from(tbl).select('*').eq('email', email).maybeSingle()
+          if (r.data) {
+            const akses = r.data.allowed_tokos || r.data.toko_ids || r.data.allowed_toko_ids || r.data.akses_toko || r.data.toko_akses || r.data.allowed_tokos_id || []
+            const listAkses = Array.isArray(akses) ? akses : (typeof akses === 'string' ? (() => { try { return JSON.parse(akses) } catch { return [akses] } })() : [])
+            setDebugAkses('KETEMU di tabel: ' + tbl + ' | email=' + email + ' | allowed_tokos=' + JSON.stringify(listAkses))
+            const merged = { ...u, ...r.data, allowed_tokos: listAkses }
+            try { localStorage.setItem('user', JSON.stringify(merged)) } catch {}
+            return merged
+          }
+          if (r.error && !String(r.error.message || '').includes('Could not find the table')) lastError = tbl + ': ' + r.error.message
+        }
+        // Coba by nama (kalau Login nyimpen nama, bukan email)
+        if (nama) {
+          const r2 = await supabase.from(tbl).select('*').eq('nama', nama).maybeSingle()
+          if (r2.data) {
+            const akses = r2.data.allowed_tokos || r2.data.toko_ids || r2.data.allowed_toko_ids || r2.data.akses_toko || r2.data.toko_akses || r2.data.allowed_tokos_id || []
+            const listAkses = Array.isArray(akses) ? akses : (typeof akses === 'string' ? (() => { try { return JSON.parse(akses) } catch { return [akses] } })() : [])
+            setDebugAkses('KETEMU di tabel: ' + tbl + ' | nama=' + nama + ' | allowed_tokos=' + JSON.stringify(listAkses))
+            const merged = { ...u, ...r2.data, allowed_tokos: listAkses }
+            try { localStorage.setItem('user', JSON.stringify(merged)) } catch {}
+            return merged
+          }
+          if (r2.error && !String(r2.error.message || '').includes('Could not find the table')) lastError = tbl + ': ' + r2.error.message
+        }
       }
-      if (error) { setDebugAkses('GAGAL BACA users: ' + (error.message || JSON.stringify(error))); return u }
-      if (!data) { setDebugAkses('NGGAK KETEMU di tabel users untuk email: ' + email); return u }
-      // Ambil dari kolom manapun yang isi - biar nggak salah nama kolom lagi
-      const akses = data.allowed_tokos || data.toko_ids || data.allowed_toko_ids || data.akses_toko || data.toko_akses || data.allowed_tokos_id || []
-      const listAkses = Array.isArray(akses) ? akses : (typeof akses === 'string' ? (() => { try { return JSON.parse(akses) } catch { return [akses] } })() : [])
-      setDebugAkses('Ketemu! email=' + email + ' | allowed_tokos=' + JSON.stringify(listAkses) + ' | semua kolom=' + JSON.stringify(data))
-      const merged = { ...u, ...data, allowed_tokos: listAkses }
-      try { localStorage.setItem('user', JSON.stringify(merged)) } catch {}
-      return merged
+      setDebugAkses('NGGAK KETEMU di tabel manapun. email=' + email + ' nama=' + nama + ' | error terakhir: ' + lastError + ' | Cek nama tabel di Supabase > Table Editor ya, Boss.')
+      return u
     } catch (e: any) { setDebugAkses('ERROR: ' + (e?.message || String(e))); return u }
   }
 
