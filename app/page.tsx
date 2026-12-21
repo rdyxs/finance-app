@@ -24,6 +24,10 @@ export default function Home() {
   const [showCalc, setShowCalc] = useState(false)
   const [showToko, setShowToko] = useState(false)
   const [dashboardKey, setDashboardKey] = useState(0)
+  const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const allowExitRef = useRef(false)
+  const menuRef = useRef(menu)
+  menuRef.current = menu
   const [branding, setBranding] = useState({ logo: '', logoImg: '', judul: 'APK KUG', keterangan: 'Kelola keuangan dengan gampang' })
   const [editLogoImg, setEditLogoImg] = useState('')
   const [editJudul, setEditJudul] = useState('APK KUG')
@@ -46,7 +50,6 @@ export default function Home() {
   }
   const isAdmin = isAdminUser(user)
   const allowedTokos = (user?.allowed_tokos || []).map((x: any) => String(x))
-  const bolehAksesTokoIni = isAdmin || allowedTokos.includes(String(tokoId))
   const tokosTerlihat = isAdmin ? tokos : tokos.filter((t: any) => allowedTokos.includes(String(t.id)))
   function bolehAksesTokoId(id: any) {
     if (isAdmin) return true
@@ -101,14 +104,15 @@ export default function Home() {
       if (saved) {
         const u = JSON.parse(saved)
         setUser(u)
-        loadTokos()
+        // === FIX REFRESH KOSONG: kirim u langsung, jangan nunggu setUser (setUser itu telat) ===
+        loadTokos(u)
         return
       }
     } catch {}
     const { data } = await supabase.auth.getUser()
     if (data?.user) {
       setUser(data.user)
-      loadTokos()
+      loadTokos(data.user)
     } else {
       setLoadingUser(false)
     }
@@ -119,13 +123,15 @@ export default function Home() {
       setUser(u)
       try { localStorage.setItem('user', JSON.stringify(u)) } catch {}
     }
-    loadTokos()
+    loadTokos(u)
   }
 
-  async function loadTokos() {
+  async function loadTokos(uOverride?: any) {
+    // === FIX REFRESH KOSONG: pakai user yang dikirim, bukan user state yang masih kosong ===
+    const cu = uOverride || user
     const { data } = await supabase.from('tokos').select('*').order('nama', { ascending: true })
     const semua = data || []
-    const list = isAdminUser(user) ? semua : semua.filter((t: any) => (user?.allowed_tokos || []).map((x: any) => String(x)).includes(String(t.id)))
+    const list = isAdminUser(cu) ? semua : semua.filter((t: any) => (cu?.allowed_tokos || []).map((x: any) => String(x)).includes(String(t.id)))
     setTokos(list)
     try {
       const savedToko = localStorage.getItem('toko_terpilih')
@@ -159,30 +165,41 @@ export default function Home() {
     setShowProfile(false)
   }
 
-  // === CEGAH TOMBOL BALIK HP LANGSUNG KELUAR ===
-  // Kalau masih di menu lain, tombol Balik = balik ke Dashboard dulu, bukan keluar.
-  // Kalau udah di Dashboard, tombol Balik = muncul peringatan dulu, kalau Batal ya tetep di dalam.
+  // === CEGAH TOMBOL BALIK HP LANGSUNG KELUAR (PAKAI MODAL, BUKAN confirm() - confirm() DI HP DI-BLOCK) ===
   useEffect(() => {
+    if (!user) return
+    // Jebak 1x di awal biar tombol Balik ketangkep
     try { window.history.pushState({ apkKug: true }, '') } catch {}
-    function onBack(e: any) {
-      e?.preventDefault?.()
-      if (menu !== 'dashboard') {
+    function onBack() {
+      // Kalau user udah pencet "Ya, Keluar" di modal, biarin keluar beneran
+      if (allowExitRef.current) return
+      // === KUNCINYA: langsung pushState lagi DULUAN, sebelum modal muncul. Jadi Balik-nya ketahan. ===
+      try { window.history.pushState({ apkKug: true }, '') } catch {}
+      if (menuRef.current !== 'dashboard') {
+        // Lagi di menu lain -> Balik ke Dashboard dulu, jangan keluar, jangan muncul modal
         setMenu('dashboard')
         try { localStorage.setItem('menu_terpilih', 'dashboard') } catch {}
-        try { window.history.pushState({ apkKug: true }, '') } catch {}
         window.scrollTo({ top: 0, behavior: 'smooth' })
         return
       }
-      const yakin = confirm('Yakin mau keluar dari aplikasi?')
-      if (yakin) {
-        try { window.history.back() } catch {}
-      } else {
-        try { window.history.pushState({ apkKug: true }, '') } catch {}
-      }
+      // Udah di Dashboard -> tampilin modal peringatan, jangan langsung keluar
+      setShowExitConfirm(true)
     }
     window.addEventListener('popstate', onBack)
     return () => window.removeEventListener('popstate', onBack)
-  }, [menu])
+  }, [user])
+
+  function batalKeluar() {
+    setShowExitConfirm(false)
+    try { window.history.pushState({ apkKug: true }, '') } catch {}
+  }
+  function yakinKeluar() {
+    setShowExitConfirm(false)
+    allowExitRef.current = true
+    try { window.history.back() } catch {}
+    // Kalau history.back() nggak keluar-keluar (misal dibuka dari shortcut), paksa mundur 1 lagi
+    setTimeout(() => { try { window.history.back() } catch {} }, 100)
+  }
 
   async function pindahMenu(next: string) {
     if (next === 'kelolauser' && !isAdmin) { alert('Hanya admin yang bisa buka Kelola User'); return }
@@ -371,6 +388,19 @@ export default function Home() {
         </div>
       </header>
       {showToko && <div onClick={() => setShowToko(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />}
+
+      {showExitConfirm && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#fff', borderRadius: 12, padding: 20, width: '100%', maxWidth: 320, textAlign: 'center' }}>
+            <b style={{ fontSize: 16 }}>Yakin mau keluar?</b>
+            <div style={{ fontSize: 13, color: '#666', marginTop: 6 }}>Kamu lagi di Dashboard. Pencet Batal kalau kepencet nggak sengaja.</div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+              <button onClick={batalKeluar} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Batal, Tetep di Sini</button>
+              <button onClick={yakinKeluar} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', cursor: 'pointer' }}>Ya, Keluar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showProfile && (
         <div onClick={() => setShowProfile(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 60 }}>
