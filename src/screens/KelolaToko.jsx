@@ -36,13 +36,18 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
     try { return new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
     catch { return s }
   }
+
+  // === USER YANG BISA AKSES - ADMIN DISEMBUNYIIN, KARENA ADMIN UDAH PASTI BISA AKSES KEMANAPUN ===
   function usersUntukToko(tokoIdX) {
     return allUsers.filter(u => {
+      if (isAdminUser(u)) return false // <-- admin disembunyiin
       const arr = u.allowed_tokos || []
       if (!Array.isArray(arr)) return false
       return arr.map(x => String(x)).includes(String(tokoIdX))
     })
   }
+  // List user buat dicentang admin - admin juga disembunyiin, nggak perlu dicentang
+  const usersBukanAdmin = allUsers.filter(u => !isAdminUser(u))
 
   async function loadUsers() {
     const { data, error } = await supabase.from('app_users').select('*').order('created_at', { ascending: false })
@@ -73,7 +78,7 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
   }
   function pilihSemua(isEdit) {
     if (!isAdmin) return
-    const semua = allUsers.map(u => u.id)
+    const semua = usersBukanAdmin.map(u => u.id) // admin nggak ikut
     if (isEdit) setEditUsers(semua)
     else setSelectedUsers(semua)
   }
@@ -85,7 +90,8 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
   async function syncAksesToko(tokoIdX, userIdsTerpilih) {
     if (!isAdmin) return
     const terpilihSet = new Set((userIdsTerpilih || []).map(x => String(x)))
-    for (const u of allUsers) {
+    // Sync cuma buat user bukan admin - admin nggak perlu disync, udah pasti bisa akses
+    for (const u of usersBukanAdmin) {
       const lama = Array.isArray(u.allowed_tokos) ? u.allowed_tokos.map(x => String(x)) : []
       const mauPunya = terpilihSet.has(String(u.id))
       const sudahPunya = lama.includes(String(tokoIdX))
@@ -181,12 +187,12 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
                 </div>
               </div>
               <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 6 }}>
-                {allUsers.map((u, idx) => (
+                {usersBukanAdmin.map((u, idx) => (
                   <label key={u.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '10px', fontSize: 13, borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0', cursor: 'pointer' }}>
                     <input type="checkbox" checked={(editId ? editUsers : selectedUsers).map(x => String(x)).includes(String(u.id))} onChange={e => toggleUser(u.id, e.target.checked, !!editId)} /> {labelUser(u)}
                   </label>
                 ))}
-                {allUsers.length === 0 && <div style={{ padding: 10, fontSize: 13, color: '#888' }}>Belum ada user</div>}
+                {usersBukanAdmin.length === 0 && <div style={{ padding: 10, fontSize: 13, color: '#888' }}>Belum ada user</div>}
               </div>
             </>
           )}
