@@ -25,6 +25,7 @@ export default function Home() {
   const [showToko, setShowToko] = useState(false)
   const [dashboardKey, setDashboardKey] = useState(0)
   const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const [debugAkses, setDebugAkses] = useState('...')
   const menuRef = useRef(menu)
   menuRef.current = menu
   const [branding, setBranding] = useState({ logo: '', logoImg: '', judul: 'APK KUG', keterangan: 'Kelola keuangan dengan gampang' })
@@ -42,7 +43,6 @@ export default function Home() {
 
   const toko = tokos.find(t => String(t.id) === String(tokoId)) || null
 
-  // === AKSES: admin full, user biasa cuma toko yang dikasih akses di Kelola User ===
   function isAdminUser(u: any) {
     if (!u) return false
     return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
@@ -97,18 +97,29 @@ export default function Home() {
     setMemoDue((data || []).map((m: any) => m.jatuh_tempo).filter(Boolean))
   }
 
-  // === FIX: user selain admin toko nggak muncul - ambil allowed_tokos fresh dari tabel users ===
-  // Jangan percaya localStorage / Auth doang, soalnya akses toko bisa baru dikasih admin setelah user pernah login.
+  // === FIX AKSES TOKO USER BIASA - COBA SEMUA NAMA KOLOM + DEBUG ===
   async function ambilProfilFresh(u: any) {
     try {
-      const email = u?.email || ''
-      if (!email) return u
-      const { data } = await supabase.from('users').select('*').eq('email', email).maybeSingle()
-      if (!data) return u
-      const merged = { ...u, ...data, allowed_tokos: data.allowed_tokos || u?.allowed_tokos || [] }
+      const email = (u?.email || '').trim()
+      if (!email) { setDebugAkses('email kosong di user'); return u }
+      // Coba by email dulu, kalau gagal coba by nama (soalnya ada Login yang nyimpen nama bukan email)
+      let data: any = null, error: any = null
+      const r1 = await supabase.from('users').select('*').eq('email', email).maybeSingle()
+      data = r1.data; error = r1.error
+      if (!data && !error && u?.nama) {
+        const r2 = await supabase.from('users').select('*').eq('nama', u.nama).maybeSingle()
+        if (r2.data) { data = r2.data; error = null }
+      }
+      if (error) { setDebugAkses('GAGAL BACA users: ' + (error.message || JSON.stringify(error))); return u }
+      if (!data) { setDebugAkses('NGGAK KETEMU di tabel users untuk email: ' + email); return u }
+      // Ambil dari kolom manapun yang isi - biar nggak salah nama kolom lagi
+      const akses = data.allowed_tokos || data.toko_ids || data.allowed_toko_ids || data.akses_toko || data.toko_akses || data.allowed_tokos_id || []
+      const listAkses = Array.isArray(akses) ? akses : (typeof akses === 'string' ? (() => { try { return JSON.parse(akses) } catch { return [akses] } })() : [])
+      setDebugAkses('Ketemu! email=' + email + ' | allowed_tokos=' + JSON.stringify(listAkses) + ' | semua kolom=' + JSON.stringify(data))
+      const merged = { ...u, ...data, allowed_tokos: listAkses }
       try { localStorage.setItem('user', JSON.stringify(merged)) } catch {}
       return merged
-    } catch { return u }
+    } catch (e: any) { setDebugAkses('ERROR: ' + (e?.message || String(e))); return u }
   }
 
   async function cekUser() {
@@ -181,12 +192,7 @@ export default function Home() {
     setShowProfile(false)
   }
 
-  // === CEGAH TOMBOL BALIK HP LANGSUNG KELUAR - PAKAI PERINGATAN BAWAAN BROWSER (PALING AMPUH DI BRAVE/CHROME HP) ===
-  // - Lagi di menu lain -> Balik = balik ke Dashboard dulu, nggak keluar, nggak ada peringatan.
-  // - Udah di Dashboard -> Balik = browser munculin "Leave site? / Tinggalkan situs?" bawaan HP. Pencet Batal = tetep di dalam.
   const allowExitRef = useRef(false)
-
-  // 1) Jebak history 2 lapis biar Balik pertama selalu ketangkep
   useEffect(() => {
     if (!user) return
     try { window.history.pushState({ apkKug: 1 }, ''); window.history.pushState({ apkKug: 2 }, '') } catch {}
@@ -204,8 +210,6 @@ export default function Home() {
     window.addEventListener('popstate', onBack)
     return () => window.removeEventListener('popstate', onBack)
   }, [user])
-
-  // 2) Peringatan bawaan browser - ini yang muncul di Brave/Chrome HP, nggak bisa di-block
   useEffect(() => {
     if (!user) return
     function onBeforeUnload(e: any) {
@@ -218,7 +222,6 @@ export default function Home() {
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [user, menu])
-
   function batalKeluar() {
     setShowExitConfirm(false)
     try { window.history.pushState({ apkKug: 2 }, '') } catch {}
@@ -441,6 +444,11 @@ export default function Home() {
               <TampilLogoEdit size={64} />
               <div style={{ fontWeight: 'bold', textTransform: 'uppercase', marginTop: 4 }}>{user?.nama || user?.username || user?.name || user?.email || 'ADMIN'}</div>
               <div style={{ fontSize: 12, color: '#888' }}>{user?.email || ''}</div>
+            </div>
+            <div style={{ background: '#fff3cd', border: '1px solid #ffe69c', borderRadius: 8, padding: 10, fontSize: 11, wordBreak: 'break-word', marginTop: 8, textAlign: 'left' }}>
+              <b>DEBUG AKSES (foto ini ya, Boss):</b><br />{debugAkses}<br /><br />
+              <b>allowed_tokos di HP:</b> {JSON.stringify(user?.allowed_tokos || [])}<br />
+              <b>tokosTerlihat:</b> {tokosTerlihat.length} toko
             </div>
             <b style={{ fontSize: 13 }}>Tampilan Login</b>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 8 }}>Logo Gambar (upload)</label>
