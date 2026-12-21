@@ -10,13 +10,13 @@ import Kategori from '../src/screens/Kategori'
 import KelolaToko from '../src/screens/KelolaToko'
 import KelolaUser from '../src/screens/KelolaUser'
 
-// Definisi semua menu - ini yang difilter nanti
 const ALL_MENUS = [
   { id: 'dashboard', label: 'Dashboard', icon: '🏠' },
-  { id: 'transaksi', label: 'Transaksi', icon: '💳' },
-  { id: 'memo', label: 'Memo', icon: '📝' },
-  { id: 'akun', label: 'Akun', icon: '💰' },
+  { id: 'transaksi', label: 'Transaksi', icon: '💸' },
+  { id: 'memo', label: 'Memo', icon: '📅' },
+  { id: 'akun', label: 'Akun', icon: '🧮' },
   { id: 'kategori', label: 'Kategori', icon: '📂' },
+  { id: 'laporan', label: 'Laporan', icon: '📊' },
   { id: 'toko', label: 'Kelola Toko', icon: '🏪' },
   { id: 'user', label: 'Kelola User', icon: '👤' },
 ]
@@ -41,6 +41,7 @@ export default function Home() {
   const [tokos, setTokos] = useState([])
   const [tokoId, setTokoId] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [showDrawer, setShowDrawer] = useState(false)
 
   async function refreshUser(saved) {
     if (!saved?.id) return null
@@ -65,12 +66,8 @@ export default function Home() {
     }
     setTokos(list)
     if (list.length > 0) {
-      if (!tokoId || !list.find(x => String(x.id) === String(tokoId))) {
-        setTokoId(list[0].id)
-      }
-    } else {
-      setTokoId(null)
-    }
+      if (!tokoId || !list.find(x => String(x.id) === String(tokoId))) setTokoId(list[0].id)
+    } else setTokoId(null)
     return list
   }
 
@@ -83,30 +80,27 @@ export default function Home() {
   }, [])
 
   const allowedMenus = normalizeMenus(user?.allowed_menus)
-  const visibleMenus = isAdminUser(user)
-    ? ALL_MENUS
-    : ALL_MENUS.filter(m => {
-        if (m.id === 'dashboard') return true
-        const perms = allowedMenus[m.id] || []
-        return perms.includes('read')
-      })
+  function punyaAkses(menuId) {
+    if (isAdminUser(user)) return true
+    if (menuId === 'dashboard' || menuId === 'laporan') return true
+    const perms = allowedMenus[menuId] || []
+    return perms.includes('read')
+  }
+  const visibleMenus = ALL_MENUS.filter(m => punyaAkses(m.id))
+  function permsUntuk(menuId) {
+    if (isAdminUser(user)) return ['read', 'add', 'edit', 'delete']
+    return allowedMenus[menuId] || []
+  }
 
   function pindahMenu(id) {
-    if (id === 'dashboard') { setMenu(id); return }
-    if (isAdminUser(user)) { setMenu(id); return }
-    const perms = allowedMenus[id] || []
-    if (!perms.includes('read')) {
-      alert('Kamu tidak punya akses ke menu ini')
-      return
-    }
-    setMenu(id)
+    if (id === 'dashboard' || id === 'laporan') { setMenu(id); setShowDrawer(false); return }
+    if (!punyaAkses(id)) { alert('Kamu tidak punya akses ke menu ini'); return }
+    setMenu(id); setShowDrawer(false)
   }
 
   useEffect(() => {
-    if (!user || menu === 'dashboard') return
-    if (isAdminUser(user)) return
-    const perms = allowedMenus[menu] || []
-    if (!perms.includes('read')) setMenu('dashboard')
+    if (!user || menu === 'dashboard' || menu === 'laporan') return
+    if (!punyaAkses(menu)) setMenu('dashboard')
   }, [user, menu])
 
   function handleLogin(u) {
@@ -116,7 +110,7 @@ export default function Home() {
     setMenu('dashboard')
   }
   function handleLogout() {
-    setUser(null); setMenu('dashboard'); setTokoId(null)
+    setUser(null); setMenu('dashboard'); setTokoId(null); setShowDrawer(false)
     localStorage.removeItem('user')
   }
   function handlePilihToko(t) {
@@ -125,28 +119,65 @@ export default function Home() {
       if (!boleh.includes(String(t.id))) return alert('Kamu tidak punya akses ke toko ini')
     }
     setTokoId(t.id)
-    setMenu('dashboard')
+    setMenu('dashboard'); setShowDrawer(false)
   }
 
   if (loading) return <div style={{ padding: 20, textAlign: 'center' }}>Memuat...</div>
   if (!user) return <Login onLogin={handleLogin} />
 
   const tokoAktif = tokos.find(t => String(t.id) === String(tokoId))
-
-  function permsUntuk(menuId) {
-    if (isAdminUser(user)) return ['read', 'add', 'edit', 'delete']
-    return allowedMenus[menuId] || []
-  }
+  const tanggalHariIni = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   return (
-    <div style={{ paddingBottom: 70, minHeight: '100vh', background: '#f5f5f5' }}>
-      <div style={{ background: '#2563eb', color: '#fff', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 10 }}>
-        <b>UangKas</b>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-          <span>{tokoAktif ? tokoAktif.nama : 'Belum ada toko yang bisa diakses'}</span>
-          <button onClick={handleLogout} style={{ padding: '4px 10px', borderRadius: 20, border: 'none', background: 'rgba(255,255,255,0.2)', color: '#fff', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>Logout</button>
+    <div style={{ minHeight: '100vh', background: '#f5f5f5', paddingBottom: 16 }}>
+      {/* === HEADER ATAS - CONTOH BOSS === */}
+      <div style={{ background: '#fff', padding: '10px 12px', display: 'flex', gap: 8, alignItems: 'center', position: 'sticky', top: 0, zIndex: 20, borderBottom: '1px solid #eee', overflowX: 'auto' }}>
+        <button onClick={() => setShowDrawer(true)} style={{ minWidth: 52, height: 52, borderRadius: 12, border: '1px solid #ddd', background: '#fff', fontSize: 22, cursor: 'pointer' }}>☰</button>
+        <button onClick={() => pindahMenu('dashboard')} style={{ minWidth: 52, height: 52, borderRadius: 12, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontSize: 22, cursor: 'pointer' }}>🏠</button>
+        {permsUntuk('transaksi').includes('add') && (
+          <button onClick={() => pindahMenu('transaksi')} style={{ minWidth: 52, height: 52, borderRadius: 12, border: 'none', background: '#2563eb', color: '#fff', fontSize: 26, fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 12px rgba(37,99,235,0.4)' }}>+</button>
+        )}
+        {punyaAkses('toko') && (
+          <button onClick={() => pindahMenu('toko')} style={{ minWidth: 52, height: 52, borderRadius: 12, border: '1px solid #ddd', background: menu === 'toko' ? '#eef2ff' : '#fff', fontSize: 22, cursor: 'pointer' }}>🏪</button>
+        )}
+        {punyaAkses('memo') && (
+          <button onClick={() => pindahMenu('memo')} style={{ minWidth: 52, height: 52, borderRadius: 12, border: '1px solid #ddd', background: menu === 'memo' ? '#eef2ff' : '#fff', fontSize: 22, cursor: 'pointer' }}>📅</button>
+        )}
+        {punyaAkses('akun') && (
+          <button onClick={() => pindahMenu('akun')} style={{ minWidth: 52, height: 52, borderRadius: 12, border: '1px solid #ddd', background: menu === 'akun' ? '#eef2ff' : '#fff', fontSize: 22, cursor: 'pointer' }}>🧮</button>
+        )}
+        {punyaAkses('user') && (
+          <button onClick={() => pindahMenu('user')} style={{ minWidth: 52, height: 52, borderRadius: 12, border: '1px solid #ddd', background: menu === 'user' ? '#eef2ff' : '#fff', fontSize: 22, cursor: 'pointer' }}>👤</button>
+        )}
+      </div>
+
+      {/* === KARTU TOKO + USER + TANGGAL === */}
+      <div style={{ margin: '12px 12px 0', background: '#fff', border: '2px solid #111', borderRadius: 12, padding: '14px 16px' }}>
+        <div style={{ fontSize: 24, fontWeight: '900', textTransform: 'uppercase', lineHeight: 1.2 }}>{tokoAktif ? tokoAktif.nama : 'Belum ada toko yang bisa diakses'}</div>
+        <div style={{ marginTop: 6, fontSize: 16, fontWeight: 'bold' }}>
+          <span style={{ color: '#2563eb', textTransform: 'uppercase' }}>{user?.email || user?.nama || '-'}</span>
+          <span style={{ color: '#aaa', margin: '0 8px' }}>•</span>
+          <span>{tanggalHariIni}</span>
         </div>
       </div>
+
+      {/* === DRAWER ☰ === */}
+      {showDrawer && (
+        <div onClick={() => setShowDrawer(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 30 }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: 260, height: '100%', background: '#fff', padding: 16, overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <b>Menu</b>
+              <button onClick={() => setShowDrawer(false)} style={{ border: 'none', background: '#eee', padding: '6px 10px', borderRadius: 8, cursor: 'pointer' }}>✕</button>
+            </div>
+            {visibleMenus.map(m => (
+              <button key={m.id} onClick={() => { pindahMenu(m.id); setShowDrawer(false) }} style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', textAlign: 'left', padding: '12px', border: 'none', borderBottom: '1px solid #f0f0f0', background: menu === m.id ? '#eef2ff' : '#fff', fontSize: 14, fontWeight: menu === m.id ? 'bold' : 'normal', cursor: 'pointer' }}>
+                <span style={{ fontSize: 20 }}>{m.icon}</span> {m.label}
+              </button>
+            ))}
+            <button onClick={handleLogout} style={{ width: '100%', marginTop: 16, padding: 12, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#dc2626', fontWeight: 'bold', cursor: 'pointer' }}>Logout</button>
+          </div>
+        </div>
+      )}
 
       {tokos.length === 0 && (
         <div style={{ margin: 16, background: '#fff', padding: 16, borderRadius: 10, textAlign: 'center', color: '#888', fontSize: 13 }}>
@@ -159,17 +190,9 @@ export default function Home() {
       {menu === 'memo' && tokos.length > 0 && <Memo user={user} tokoId={tokoId} toko={tokoAktif} perms={permsUntuk('memo')} />}
       {menu === 'akun' && tokos.length > 0 && <Akun user={user} tokoId={tokoId} toko={tokoAktif} perms={permsUntuk('akun')} />}
       {menu === 'kategori' && tokos.length > 0 && <Kategori user={user} tokoId={tokoId} toko={tokoAktif} perms={permsUntuk('kategori')} />}
+      {menu === 'laporan' && <Dashboard user={user} tokoId={tokoId} toko={tokoAktif} onPindah={pindahMenu} visibleMenus={visibleMenus} />}
       {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={tokoAktif} onPilihToko={handlePilihToko} onTokoChanged={() => loadTokos(user)} />}
       {menu === 'user' && <KelolaUser user={user} tokoId={tokoId} toko={tokoAktif} />}
-
-      <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-around', padding: '8px 0', zIndex: 10, overflowX: 'auto' }}>
-        {visibleMenus.map(m => (
-          <button key={m.id} onClick={() => pindahMenu(m.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, color: menu === m.id ? '#2563eb' : '#888', fontWeight: menu === m.id ? 'bold' : 'normal', minWidth: 60 }}>
-            <div style={{ fontSize: 20 }}>{m.icon}</div>
-            {m.label}
-          </button>
-        ))}
-      </div>
     </div>
   )
 }
