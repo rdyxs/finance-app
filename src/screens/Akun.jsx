@@ -12,23 +12,44 @@ export default function Akun({ user, tokoId, toko }) {
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
 
+  function isAdminUser(u) {
+    if (!u) return false
+    return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
+  }
+  const isAdmin = isAdminUser(user)
+  const bolehAksesToko = isAdmin || (user?.allowed_tokos || []).map(x => String(x)).includes(String(tokoIdNum))
+  function akunMilikTokoIni(x) {
+    if (!x) return false
+    return String(x.toko_id) === String(tokoIdNum)
+  }
+
   async function load() {
-    if (!tokoIdNum) { setList([]); setLoading(false); return }
+    if (!tokoIdNum || !bolehAksesToko) { setList([]); setLoading(false); return }
     setLoading(true)
     const { data, error } = await supabase.from('akuns').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: false })
     if (error) { console.log(error); setList([]) } else { setList(data || []) }
     setLoading(false)
   }
-  useEffect(() => { load() }, [tokoId])
+  useEffect(() => { load() }, [tokoId, user?.id])
 
-  function bukaTambah() { setEditId(null); setNama(''); setKeterangan(''); setShowForm(true) }
-  function bukaEdit(x) { setEditId(x.id); setNama(x.nama); setKeterangan(x.keterangan || ''); setShowForm(true) }
+  function bukaTambah() {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    setEditId(null); setNama(''); setKeterangan(''); setShowForm(true)
+  }
+  function bukaEdit(x) {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    if (!akunMilikTokoIni(x)) return alert('Akun ini bukan punya toko ini')
+    setEditId(x.id); setNama(x.nama); setKeterangan(x.keterangan || ''); setShowForm(true)
+  }
   function tutupForm() { setShowForm(false); setEditId(null); setNama(''); setKeterangan('') }
 
   async function simpan() {
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (!nama.trim()) return alert('Nama akun belum diisi')
     if (!tokoIdNum) return alert('Pilih toko dulu')
     if (editId) {
+      const lama = list.find(x => String(x.id) === String(editId))
+      if (lama && !akunMilikTokoIni(lama)) return alert('Akun ini bukan punya toko ini')
       const { error } = await supabase.from('akuns').update({ nama: nama.trim(), keterangan: keterangan.trim() }).eq('id', editId).eq('toko_id', tokoIdNum)
       if (error) return alert(error.message)
     } else {
@@ -39,18 +60,21 @@ export default function Akun({ user, tokoId, toko }) {
   }
 
   async function hapus(x) {
-    const { data: trx } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id,jenis').eq('akun_id', x.id)
+    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
+    if (!akunMilikTokoIni(x)) return alert('Akun ini bukan punya toko ini')
+    const { data: trx } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id,jenis,toko_id').eq('akun_id', x.id).eq('toko_id', tokoIdNum)
     const listTrx = trx || []
     const jumlahTrx = listTrx.length
-    for (let i = 1; i <= 10; i++) {
-      const ok = confirm(`PERINGATAN ${i}/10 - HAPUS AKUN ${x.nama}\n\nAkun ${x.nama} punya ${jumlahTrx} transaksi di dalamnya.\n\nSemua transaksi di dalam ${x.nama} akan DIHAPUS TOTAL + akun ${x.nama} ikut terhapus.\nData yang sudah dihapus TIDAK BISA dikembalikan!\n\nKlik OK untuk lanjut ke peringatan ${i + 1}/10, atau Batal untuk BATALKAN SEMUA.`)
+    // === PERINGATAN HAPUS: CUKUP 5x ===
+    for (let i = 1; i <= 5; i++) {
+      const ok = confirm(`PERINGATAN ${i}/5 - HAPUS AKUN ${x.nama}\n\nAkun ${x.nama} punya ${jumlahTrx} transaksi di dalamnya.\n\nSemua transaksi di dalam ${x.nama} akan DIHAPUS TOTAL + akun ${x.nama} ikut terhapus.\nData yang sudah dihapus TIDAK BISA dikembalikan!\n\nKlik OK untuk lanjut ke peringatan ${i + 1}/5, atau Batal untuk BATALKAN SEMUA.`)
       if (!ok) { alert('Hapus DIBATALKAN. Tidak ada yang dihapus.'); return }
     }
     if (jumlahTrx > 0) {
       const idsHapus = listTrx.map(t => t.id)
       const pindahList = listTrx.filter(t => String(t.keterangan || '').startsWith('[Pindah Dana]'))
       if (pindahList.length > 0) {
-        const { data: semua } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id').in('keterangan', pindahList.map(t => t.keterangan))
+        const { data: semua } = await supabase.from('transaksis').select('id,keterangan,tanggal,jumlah,akun_id,toko_id').eq('toko_id', tokoIdNum).in('keterangan', pindahList.map(t => t.keterangan))
         ;(semua || []).forEach(t => {
           const cocok = pindahList.find(p => String(p.keterangan) === String(t.keterangan) && String(p.tanggal).slice(0, 10) === String(t.tanggal).slice(0, 10) && Number(p.jumlah) === Number(t.jumlah))
           if (cocok && !idsHapus.includes(t.id)) idsHapus.push(t.id)
@@ -63,6 +87,15 @@ export default function Akun({ user, tokoId, toko }) {
     if (error) return alert(error.message)
     alert(`Berhasil! Akun ${x.nama} + ${jumlahTrx} transaksi di dalamnya sudah dihapus semua.`)
     load()
+  }
+
+  if (!bolehAksesToko && tokoIdNum) {
+    return (
+      <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
+        <b style={{ fontSize: 15 }}>Kamu tidak punya akses ke toko ini</b>
+        <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Pilih toko yang dikelola kamu di menu 🏪 Toko.</div>
+      </div>
+    )
   }
 
   return (
@@ -93,11 +126,8 @@ export default function Akun({ user, tokoId, toko }) {
         {list.map(x => (
           <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ minWidth: 0 }}>
-              {/* NAMA AKUN - BIRU, TEBAL */}
               <b style={{ fontSize: 14, color: '#2563eb' }}>{x.nama}</b>
-              {/* KETERANGAN - SAMA UKURAN KAYAK NAMA, TEBAL, HITAM */}
               {x.keterangan && <div style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>{x.keterangan}</div>}
-              {/* TANGGAL BUAT DIHAPUS */}
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0, marginLeft: 8 }}>
               <button onClick={() => bukaEdit(x)} style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', cursor: 'pointer' }}>Edit</button>
@@ -106,7 +136,7 @@ export default function Akun({ user, tokoId, toko }) {
           </div>
         ))}
       </div>
-      <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Hapus akun akan menghapus semua transaksi di dalam akun itu (harus OK 10x peringatan).</div>
+      <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Hapus akun akan menghapus semua transaksi di dalam akun itu (harus OK 5x peringatan).</div>
     </div>
   )
 }
