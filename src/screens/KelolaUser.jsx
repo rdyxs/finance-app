@@ -18,7 +18,10 @@ const ALL_PERMS = [
   { id: 'delete', label: 'Hapus' },
 ]
 
-// Normalisasi allowed_menus lama (array) jadi object { menu: [perms] }
+// Lebar kolom centang - HARUS SAMA antara header & baris, biar sejajar
+// Urutannya: Lihat | Tambah | Edit | Hapus
+const GRID_COLS = '1fr 38px 48px 30px 40px'
+
 function normalizeMenus(raw) {
   if (!raw) return {}
   if (Array.isArray(raw)) {
@@ -34,12 +37,10 @@ export default function KelolaUser(props) {
   const [tokos, setTokos] = useState([])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [menus, setMenus] = useState({}) // { transaksi: ['read','add'], memo: ['read'] }
+  const [menus, setMenus] = useState({})
   const [allowedTokos, setAllowedTokos] = useState([])
   const [editId, setEditId] = useState(null)
   const [showForm, setShowForm] = useState(false)
-
-  // === TAMBAH TOKO CEPAT DARI SINI ===
   const [showTambahToko, setShowTambahToko] = useState(false)
   const [namaTokoBaru, setNamaTokoBaru] = useState('')
   const [tokoBaruAktif, setTokoBaruAktif] = useState(true)
@@ -63,16 +64,14 @@ export default function KelolaUser(props) {
   const editUser = users.find(u => String(u.id) === String(editId))
   const editIsAdmin = isAdminUser(editUser)
 
-  // === CENTANG MENU ===
   function toggleMenu(menuId) {
     setMenus(prev => {
       const next = { ...prev }
       if (next[menuId]) delete next[menuId]
-      else next[menuId] = ['read'] // default kalau dicentang: cuma Lihat
+      else next[menuId] = ['read']
       return next
     })
   }
-  // === CENTANG PERM PER MENU - CUMA KOTAKNYA AJA ===
   function togglePerm(menuId, permId) {
     setMenus(prev => {
       const cur = prev[menuId] || []
@@ -93,12 +92,23 @@ export default function KelolaUser(props) {
     else setAllowedTokos([...allowedTokos, tokoId])
   }
 
-  // === SIMPAN TOKO BARU DARI KELOLA USER ===
+  // === CENTANG AKTIF / NONAKTIF TOKO DI DAFTAR - LANGSUNG KE-SAVE ===
+  async function toggleAktifToko(t, e) {
+    e.stopPropagation()
+    const baru = t.is_active === false ? true : false
+    // Update tampilan dulu biar langsung kerasa
+    setTokos(prev => prev.map(x => x.id === t.id ? { ...x, is_active: baru } : x))
+    const { error } = await supabase.from('tokos').update({ is_active: baru }).eq('id', t.id)
+    if (error) {
+      alert(error.message)
+      setTokos(prev => prev.map(x => x.id === t.id ? { ...x, is_active: !baru } : x))
+    }
+  }
+
   async function simpanTokoBaru() {
     if (!namaTokoBaru.trim()) return alert('Nama toko belum diisi')
     const { data, error } = await supabase.from('tokos').insert([{ nama: namaTokoBaru.trim(), is_active: tokoBaruAktif }]).select().single()
     if (error) return alert(error.message)
-    // Langsung masuk list + langsung dicentang buat user ini
     setTokos(prev => [data, ...prev])
     setAllowedTokos(prev => [...prev, data.id])
     setNamaTokoBaru(''); setTokoBaruAktif(true); setShowTambahToko(false)
@@ -126,19 +136,12 @@ export default function KelolaUser(props) {
       if (Object.keys(menus).length === 0) return alert('Pilih minimal 1 menu')
       if (allowedTokos.length === 0) return alert('Pilih minimal 1 toko')
     }
-
-    // NAMA = EMAIL / USERNAME (karena kolom Nama dihapus)
-    const payload = {
-      nama: email.trim(),
-      email: email.trim(),
-    }
+    const payload = { nama: email.trim(), email: email.trim() }
     if (password.trim()) payload.password = password.trim()
-    // Admin: cuma password yang boleh berubah, akses jangan ditimpa
     if (!editIsAdmin) {
       payload.allowed_menus = menus
       payload.allowed_tokos = allowedTokos.map(x => Number(x))
     }
-
     if (editId) {
       const { error } = await supabase.from('app_users').update(payload).eq('id', editId)
       if (error) return alert(error.message)
@@ -171,7 +174,6 @@ export default function KelolaUser(props) {
         <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           <b style={{ fontSize: 14 }}>{editId ? 'Edit User' : 'Tambah User'}</b>
 
-          {/* === EMAIL / USERNAME + PASSWORD - NAMA DIHAPUS === */}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Email / Username</label>
           <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email / Username" disabled={editIsAdmin} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box' }} />
           {editIsAdmin && <div style={{ fontSize: 12, color: '#888', marginBottom: 6 }}>User admin: username tidak bisa diubah, hanya password.</div>}
@@ -179,38 +181,36 @@ export default function KelolaUser(props) {
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Password</label>
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={editId ? 'Kosongkan kalau tidak ganti password' : 'Password'} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box' }} />
 
-          {/* === AKSES MENU - LABEL CUMA SEKALI DI HEADER === */}
           {!editIsAdmin && (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+              {/* === AKSES MENU - HEADER & BARIS PAKAI GRID YANG SAMA BIAR SEJAJAR === */}
+              <div style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 8, alignItems: 'center', marginTop: 12, padding: '0 10px' }}>
                 <b style={{ fontSize: 13 }}>Akses Menu</b>
-                <div style={{ display: 'flex', gap: 8, fontSize: 11, color: '#888', fontWeight: 'bold' }}>
-                  <span style={{ width: 38, textAlign: 'center' }}>Lihat</span>
-                  <span style={{ width: 44, textAlign: 'center' }}>Tambah</span>
-                  <span style={{ width: 28, textAlign: 'center' }}>Edit</span>
-                  <span style={{ width: 38, textAlign: 'center' }}>Hapus</span>
-                </div>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Lihat</span>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Tambah</span>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Edit</span>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Hapus</span>
               </div>
               <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 6, overflow: 'hidden' }}>
                 {ALL_MENUS.map((m, idx) => {
                   const aktif = !!menus[m.id]
                   const perms = menus[m.id] || []
                   return (
-                    <div key={m.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px', borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0', background: aktif ? '#f0f7ff' : '#fff' }}>
-                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: aktif ? 'bold' : 'normal', cursor: 'pointer', flex: 1 }}>
+                    <div key={m.id} style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 8, alignItems: 'center', padding: '10px', borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0', background: aktif ? '#f0f7ff' : '#fff' }}>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: aktif ? 'bold' : 'normal', cursor: 'pointer' }}>
                         <input type="checkbox" checked={aktif} onChange={() => toggleMenu(m.id)} /> {m.label}
                       </label>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        {ALL_PERMS.map(p => (
-                          <input key={p.id} type="checkbox" disabled={!aktif} checked={perms.includes(p.id)} onChange={() => togglePerm(m.id, p.id)} title={p.label} style={{ width: 16, height: 16, cursor: aktif ? 'pointer' : 'not-allowed', margin: 0 }} />
-                        ))}
-                      </div>
+                      {ALL_PERMS.map(p => (
+                        <div key={p.id} style={{ display: 'flex', justifyContent: 'center' }}>
+                          <input type="checkbox" disabled={!aktif} checked={perms.includes(p.id)} onChange={() => togglePerm(m.id, p.id)} title={p.label} style={{ width: 16, height: 16, cursor: aktif ? 'pointer' : 'not-allowed', margin: 0 }} />
+                        </div>
+                      ))}
                     </div>
                   )
                 })}
               </div>
 
-              {/* === AKSES TOKO + TOMBOL TAMBAH TOKO DI KANAN === */}
+              {/* === AKSES TOKO === */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
                 <b style={{ fontSize: 13 }}>Akses Toko</b>
                 <button onClick={() => setShowTambahToko(!showTambahToko)} style={{ padding: '4px 10px', borderRadius: 20, border: 'none', background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>
@@ -229,17 +229,27 @@ export default function KelolaUser(props) {
                 </div>
               )}
 
-              <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 6 }}>
+              {/* Header kecil buat kolom Aktif di daftar toko */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: '0 10px' }}>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold' }}>Nama Toko</span>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold' }}>Aktif</span>
+              </div>
+
+              <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 4 }}>
                 {tokos.map((t, idx) => {
                   const aktif = t.is_active !== false
                   const dicentang = allowedTokos.map(x => String(x)).includes(String(t.id))
                   return (
-                    <label key={t.id} style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', padding: '10px', fontSize: 13, borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0', cursor: 'pointer', opacity: aktif ? 1 : 0.5, background: dicentang ? '#f0f7ff' : '#fff' }}>
-                      <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div key={t.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px', borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0', opacity: aktif ? 1 : 0.5, background: dicentang ? '#f0f7ff' : '#fff' }}>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer', flex: 1 }}>
                         <input type="checkbox" checked={dicentang} onChange={() => toggleToko(t.id)} /> {t.nama || t.name || `Toko ${t.id}`}
-                      </span>
-                      <span style={{ fontSize: 11, fontWeight: 'bold', color: '#fff', background: aktif ? '#16a34a' : '#888', padding: '2px 8px', borderRadius: 20 }}>{aktif ? 'Aktif' : 'Nonaktif'}</span>
-                    </label>
+                      </label>
+                      {/* CENTANG AKTIF / NONAKTIF - BISA DIKLIK LANGSUNG DI SINI */}
+                      <label onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, cursor: 'pointer' }} title="Centang = Aktif, lepas = Nonaktif">
+                        <input type="checkbox" checked={aktif} onChange={(e) => toggleAktifToko(t, e)} style={{ width: 16, height: 16, cursor: 'pointer' }} />
+                        <span style={{ fontSize: 11, fontWeight: 'bold', color: '#fff', background: aktif ? '#16a34a' : '#888', padding: '2px 8px', borderRadius: 20 }}>{aktif ? 'Aktif' : 'Nonaktif'}</span>
+                      </label>
+                    </div>
                   )
                 })}
                 {tokos.length === 0 && <div style={{ padding: 10, fontSize: 13, color: '#888' }}>Belum ada toko</div>}
@@ -247,7 +257,6 @@ export default function KelolaUser(props) {
             </>
           )}
 
-          {/* === TOMBOL: SIMPAN - HAPUS - BATAL === */}
           <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
             <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
             {editId && !editIsAdmin && (
@@ -258,7 +267,6 @@ export default function KelolaUser(props) {
         </div>
       )}
 
-      {/* LIST USER */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {users.map(u => {
           const isAdmin = isAdminUser(u)
