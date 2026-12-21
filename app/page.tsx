@@ -15,7 +15,9 @@ export default function Home() {
   const [loadingUser, setLoadingUser] = useState(true)
   const [tokos, setTokos] = useState<any[]>([])
   const [tokoId, setTokoId] = useState<any>(null)
-  const [menu, setMenu] = useState('dashboard')
+  const [menu, setMenu] = useState(() => {
+    try { return localStorage.getItem('menu_terpilih') || 'dashboard' } catch { return 'dashboard' }
+  })
   const [showSidebar, setShowSidebar] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
   const [showCalendar, setShowCalendar] = useState(false)
@@ -123,7 +125,6 @@ export default function Home() {
   async function loadTokos() {
     const { data } = await supabase.from('tokos').select('*').order('nama', { ascending: true })
     const semua = data || []
-    // === AKSES: user biasa cuma dikasih liat toko yang dikasih akses ke dia ===
     const list = isAdminUser(user) ? semua : semua.filter((t: any) => (user?.allowed_tokos || []).map((x: any) => String(x)).includes(String(t.id)))
     setTokos(list)
     try {
@@ -151,18 +152,43 @@ export default function Home() {
 
   async function logout() {
     if (!confirm('Yakin logout?')) return
-    try { localStorage.removeItem('user') } catch {}
+    try { localStorage.removeItem('user'); localStorage.removeItem('menu_terpilih') } catch {}
     await supabase.auth.signOut()
     setUser(null)
     setMenu('dashboard')
     setShowProfile(false)
   }
 
+  // === CEGAH TOMBOL BALIK HP LANGSUNG KELUAR ===
+  // Kalau masih di menu lain, tombol Balik = balik ke Dashboard dulu, bukan keluar.
+  // Kalau udah di Dashboard, tombol Balik = muncul peringatan dulu, kalau Batal ya tetep di dalam.
+  useEffect(() => {
+    try { window.history.pushState({ apkKug: true }, '') } catch {}
+    function onBack(e: any) {
+      e?.preventDefault?.()
+      if (menu !== 'dashboard') {
+        setMenu('dashboard')
+        try { localStorage.setItem('menu_terpilih', 'dashboard') } catch {}
+        try { window.history.pushState({ apkKug: true }, '') } catch {}
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+      const yakin = confirm('Yakin mau keluar dari aplikasi?')
+      if (yakin) {
+        try { window.history.back() } catch {}
+      } else {
+        try { window.history.pushState({ apkKug: true }, '') } catch {}
+      }
+    }
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [menu])
+
   async function pindahMenu(next: string) {
-    // === AKSES: menu User disembunyiin buat user biasa, jadi jangan bisa dibuka paksa ===
     if (next === 'kelolauser' && !isAdmin) { alert('Hanya admin yang bisa buka Kelola User'); return }
     if (next === 'dashboard') await loadTokos()
     setMenu(next)
+    try { localStorage.setItem('menu_terpilih', next) } catch {}
     setShowSidebar(false)
     setShowProfile(false)
     setShowCalendar(false)
@@ -175,6 +201,7 @@ export default function Home() {
   async function klikHome() {
     await loadTokos()
     setMenu('dashboard')
+    try { localStorage.setItem('menu_terpilih', 'dashboard') } catch {}
     setShowSidebar(false)
     setShowProfile(false)
     setShowCalendar(false)
@@ -229,7 +256,7 @@ export default function Home() {
     setBranding(b)
     try { localStorage.setItem('app_branding', JSON.stringify(b)) } catch {}
     updateFavicon(b.logoImg, b.judul)
-    try { localStorage.removeItem('user') } catch {}
+    try { localStorage.removeItem('user'); localStorage.removeItem('menu_terpilih') } catch {}
     await supabase.auth.signOut()
     setUser(null)
     setMenu('dashboard')
