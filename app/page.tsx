@@ -1,14 +1,14 @@
 "use client"
 import { useState, useEffect } from 'react'
-import { supabase } from '../supabase'
-import Login from './Login'
-import Dashboard from '../screens/Dashboard'
-import Transaksi from '../screens/Transaksi'
-import Memo from '../screens/Memo'
-import Akun from '../screens/Akun'
-import Kategori from '../screens/Kategori'
-import KelolaToko from '../screens/KelolaToko'
-import KelolaUser from '../screens/KelolaUser'
+import { supabase } from '../../src/supabase'
+import Login from '../../src/screens/Login'
+import Dashboard from '../../src/screens/Dashboard'
+import Transaksi from '../../src/screens/Transaksi'
+import Memo from '../../src/screens/Memo'
+import Akun from '../../src/screens/Akun'
+import Kategori from '../../src/screens/Kategori'
+import KelolaToko from '../../src/screens/KelolaToko'
+import KelolaUser from '../../src/screens/KelolaUser'
 
 // Definisi semua menu - ini yang difilter nanti
 const ALL_MENUS = [
@@ -44,7 +44,7 @@ export default function Home() {
 
   // === LOAD USER DARI LOCALSTORAGE + REFRESH DARI DATABASE BIAR AKSES TERBARU ===
   async function refreshUser(saved) {
-    if (!saved?.id) return
+    if (!saved?.id) return null
     const { data } = await supabase.from('app_users').select('*').eq('id', saved.id).single()
     if (data) {
       setUser(data)
