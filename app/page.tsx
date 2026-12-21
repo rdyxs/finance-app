@@ -110,39 +110,81 @@ export default function Home() {
     setMemoDue((data || []).map((m: any) => m.jatuh_tempo).filter(Boolean))
   }
 
-  async function refreshUserFromDB(saved: any) {
-    if (!saved?.id) return saved
-    const { data } = await supabase.from('app_users').select('*').eq('id', saved.id).single()
-    if (data) { try { localStorage.setItem('user', JSON.stringify(data)) } catch {} return data }
+  // === FIX AKSES: selalu ambil user dari app_users, bukan dari auth ===
+  async function fetchAppUser(saved: any) {
+    if (!saved) return null
+    try {
+      // 1. Coba pake id dulu
+      if (saved.id) {
+        const { data } = await supabase.from('app_users').select('*').eq('id', saved.id).single()
+        if (data) { try { localStorage.setItem('user', JSON.stringify(data)) } catch {}; return data }
+      }
+      // 2. Coba pake email persis
+      if (saved.email) {
+        const { data } = await supabase.from('app_users').select('*').eq('email', saved.email).single()
+        if (data) { try { localStorage.setItem('user', JSON.stringify(data)) } catch {}; return data }
+      }
+      // 3. Coba pake nama persis
+      if (saved.nama) {
+        const { data } = await supabase.from('app_users').select('*').eq('nama', saved.nama).single()
+        if (data) { try { localStorage.setItem('user', JSON.stringify(data)) } catch {}; return data }
+      }
+      // 4. Fallback ilike (soalnya login kadang pake huruf besar/kecil beda)
+      if (saved.email) {
+        const { data } = await supabase.from('app_users').select('*').ilike('email', saved.email).single()
+        if (data) { try { localStorage.setItem('user', JSON.stringify(data)) } catch {}; return data }
+      }
+      if (saved.nama) {
+        const { data } = await supabase.from('app_users').select('*').ilike('nama', saved.nama).single()
+        if (data) { try { localStorage.setItem('user', JSON.stringify(data)) } catch {}; return data }
+      }
+    } catch (e) { console.log('fetchAppUser error', e) }
     return saved
   }
+  async function refreshUserFromDB(saved: any) { return fetchAppUser(saved) }
 
   async function cekUser() {
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('user') : null
       if (saved) {
         const u = JSON.parse(saved)
-        const fresh = await refreshUserFromDB(u)
+        const fresh = await fetchAppUser(u)
+        console.log('USER LOGIN:', fresh)
         setUser(fresh); loadTokos(fresh); return
       }
     } catch {}
     const { data } = await supabase.auth.getUser()
-    if (data?.user) { setUser(data.user); loadTokos(data.user) }
-    else setLoadingUser(false)
+    if (data?.user) {
+      const fresh = await fetchAppUser(data.user)
+      console.log('USER LOGIN (dari auth):', fresh)
+      setUser(fresh); loadTokos(fresh)
+    } else setLoadingUser(false)
   }
 
-  function handleLoginSuccess(u: any) {
-    if (u) { setUser(u); try { localStorage.setItem('user', JSON.stringify(u)) } catch {} }
-    loadTokos(u)
+  async function handleLoginSuccess(u: any) {
+    const fresh = await fetchAppUser(u)
+    console.log('USER LOGIN:', fresh)
+    if (fresh) {
+      setUser(fresh)
+      try { localStorage.setItem('user', JSON.stringify(fresh)) } catch {}
+    } else if (u) {
+      setUser(u)
+      try { localStorage.setItem('user', JSON.stringify(u)) } catch {}
+    }
+    loadTokos(fresh || u)
   }
 
   async function loadTokos(userData?: any) {
     const u = userData || user
     const { data } = await supabase.from('tokos').select('*').order('nama', { ascending: true })
     let list = data || []
+    console.log('TOKOS DB:', list, 'ALLOWED_TOKOS USER:', u?.allowed_tokos, 'ALLOWED_MENUS:', u?.allowed_menus)
     if (!isAdminUser(u) && u) {
-      const boleh = (u.allowed_tokos || []).map((x: any) => String(x))
-      list = list.filter((t: any) => boleh.includes(String(t.id)))
+      // Kalau allowed_tokos belum ke-load (undefined), jangan filter dulu biar nggak dibilang "nggak ada toko"
+      if (Array.isArray(u.allowed_tokos)) {
+        const boleh = u.allowed_tokos.map((x: any) => String(x))
+        list = list.filter((t: any) => boleh.includes(String(t.id)))
+      }
     } else if (u && isAdminUser(u)) {
       list = list.filter((t: any) => t.is_active !== false)
     }
@@ -168,7 +210,7 @@ export default function Home() {
 
   async function logout() {
     if (!confirm('Yakin logout?')) return
-    try { localStorage.removeItem('user') } catch {}
+    try { localStorage.removeItem('user'); localStorage.removeItem('toko_terpilih') } catch {}
     await supabase.auth.signOut()
     setUser(null); setMenu('dashboard'); setShowProfile(false)
   }
