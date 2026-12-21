@@ -41,7 +41,8 @@ export default function Transaksi({ user, tokoId, toko }) {
   const [list, setList] = useState([])
   const [loading, setLoading] = useState(true)
   const [jenis, setJenis] = useState('masuk')
-  const [showForm, setShowForm] = useState(false)
+  // === FORM LANGSUNG MUNCUL PAS BUKA MENU TRANSAKSI ===
+  const [showForm, setShowForm] = useState(true)
   const [editId, setEditId] = useState(null)
 
   const hariIni = tglISO(new Date())
@@ -60,18 +61,15 @@ export default function Transaksi({ user, tokoId, toko }) {
   const tokoIdNum = tokoId ? Number(tokoId) : null
   const namaToko = toko?.nama || toko?.nama_toko || toko?.name || '-'
 
-  // === AKSES: admin full, user biasa cuma toko yang dikasih akses di Kelola User ===
   function isAdminUser(u) {
     if (!u) return false
     return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
   }
   const isAdmin = isAdminUser(user)
   const bolehAksesToko = isAdmin || (user?.allowed_tokos || []).map(x => String(x)).includes(String(tokoIdNum))
-  // Akun ini beneran punya toko ini? Buat cegah pindah ke akun toko lain
   function akunMilikTokoIni(akunId) {
     return akuns.some(a => String(a.id) === String(akunId))
   }
-  // Transaksi ini beneran punya toko ini?
   function transaksiMilikTokoIni(t) {
     if (!t) return false
     if (t.toko_id != null) return String(t.toko_id) === String(tokoIdNum)
@@ -90,8 +88,21 @@ export default function Transaksi({ user, tokoId, toko }) {
     return k ? (k.nama || k.name) : '-'
   }
 
+  // === RESET FORM JADI TAMBAH BARU (FORM TETEP MUNCUL, NGGAK ILANG) ===
+  function resetKeTambah() {
+    setEditId(null)
+    setFormJenis('masuk')
+    setJenis('masuk')
+    setFormAkun('')
+    setFormAkunTujuan('')
+    setFormKategori('')
+    setFormJumlah('')
+    setFormKet('')
+    setFormTanggal(hariIni)
+    setShowForm(true)
+  }
+
   async function load() {
-    // === AKSES: toko bukan punya dia -> jangan load apa-apa ===
     if (!tokoIdNum || !bolehAksesToko) { setAkuns([]); setKategoris([]); setList([]); setLoading(false); return }
     setLoading(true)
     const [rAkun, rKat] = await Promise.all([
@@ -102,7 +113,6 @@ export default function Transaksi({ user, tokoId, toko }) {
     if (!rKat.error) setKategoris(rKat.data || [])
     const ids = (rAkun.data || []).map(a => a.id)
     if (ids.length > 0) {
-      // Dikunci 2x: akun_id harus punya toko ini + toko_id harus toko ini
       const { data } = await supabase.from('transaksis').select('*').in('akun_id', ids).eq('toko_id', tokoIdNum).order('tanggal', { ascending: true }).order('created_at', { ascending: true })
       setList(data || [])
     } else setList([])
@@ -134,15 +144,8 @@ export default function Transaksi({ user, tokoId, toko }) {
 
   function bukaTambah(j) {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
-    setEditId(null)
-    setFormJenis(j || jenis)
-    setFormAkun('')
-    setFormAkunTujuan('')
-    setFormKategori('')
-    setFormJumlah('')
-    setFormKet('')
-    setFormTanggal(hariIni)
-    setShowForm(true)
+    resetKeTambah()
+    if (j) { setFormJenis(j); setJenis(j) }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   function bukaEdit(t) {
@@ -151,6 +154,7 @@ export default function Transaksi({ user, tokoId, toko }) {
     setEditId(t.id)
     const j = isPindah(t) ? 'pindah' : String(t.jenis).toLowerCase()
     setFormJenis(j)
+    setJenis(j)
     setFormAkun(String(t.akun_id ?? t.akun ?? ''))
     setFormKategori(String(t.kategori_id ?? t.kategori ?? ''))
     setFormJumlah(parseNominal(String(nilai(t))).toLocaleString('id-ID'))
@@ -167,8 +171,8 @@ export default function Transaksi({ user, tokoId, toko }) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   function tutupForm() {
-    setShowForm(false); setEditId(null)
-    setFormJumlah(''); setFormKet('')
+    // Batal = balik jadi Tambah baru, form tetep muncul
+    resetKeTambah()
   }
 
   async function simpan(e) {
@@ -178,10 +182,8 @@ export default function Transaksi({ user, tokoId, toko }) {
     if (!formAkun) return alert('Pilih akun dulu')
     if (!jumlah || jumlah <= 0) return alert('Jumlah harus diisi & lebih dari 0')
     if (!tokoIdNum) return alert('Pilih toko dulu')
-    // === AKSES: akun harus punya toko ini, nggak boleh nyangkut ke akun toko lain ===
     if (!akunMilikTokoIni(formAkun)) return alert('Akun ini bukan punya toko ini')
     if (formJenis === 'pindah' && formAkunTujuan && !akunMilikTokoIni(formAkunTujuan)) return alert('Akun tujuan bukan punya toko ini')
-    // Kalau lagi edit, transaksinya harus punya toko ini
     if (editId) {
       const tLama = list.find(x => String(x.id) === String(editId))
       if (tLama && !transaksiMilikTokoIni(tLama)) return alert('Transaksi ini bukan punya toko ini')
@@ -231,7 +233,7 @@ export default function Transaksi({ user, tokoId, toko }) {
         if (error) return alert(error.message)
       }
     }
-    tutupForm(); load()
+    resetKeTambah(); load()
   }
 
   async function hapus(t) {
@@ -245,17 +247,16 @@ export default function Transaksi({ user, tokoId, toko }) {
   async function hapusDariFormEdit() {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     const t = list.find(x => String(x.id) === String(editId))
-    if (!t) { tutupForm(); return }
+    if (!t) { resetKeTambah(); return }
     if (!transaksiMilikTokoIni(t)) return alert('Transaksi ini bukan punya toko ini')
     if (!confirm(`Hapus transaksi "${t.keterangan || '-'}" (${fmt(nilai(t))})?`)) return
     const { error } = await supabase.from('transaksis').delete().eq('id', t.id)
     if (error) return alert(error.message)
-    tutupForm(); load()
+    resetKeTambah(); load()
   }
 
   const labelJenis = jenis === 'masuk' ? 'Masuk' : jenis === 'keluar' ? 'Keluar' : 'Pindah Dana'
 
-  // === AKSES: user biasa nyangkut di toko orang lain -> jangan tampilin apa-apa ===
   if (!bolehAksesToko && tokoIdNum) {
     return (
       <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
@@ -267,19 +268,14 @@ export default function Transaksi({ user, tokoId, toko }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        <button onClick={() => { setJenis('masuk'); }} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: jenis === 'masuk' ? '#16a34a' : '#dcfce7', color: jenis === 'masuk' ? '#fff' : '#166534', fontWeight: 'bold', cursor: 'pointer' }}>MASUK</button>
-        <button onClick={() => { setJenis('keluar'); }} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: jenis === 'keluar' ? '#dc2626' : '#fee2e2', color: jenis === 'keluar' ? '#fff' : '#991b1b', fontWeight: 'bold', cursor: 'pointer' }}>KELUAR</button>
-        <button onClick={() => { setJenis('pindah'); }} style={{ padding: '10px 14px', borderRadius: 8, border: 'none', background: jenis === 'pindah' ? '#2563eb' : '#dbeafe', color: jenis === 'pindah' ? '#fff' : '#1d4ed8', fontWeight: 'bold', cursor: 'pointer' }}>PINDAH DANA</button>
-        <button onClick={() => bukaTambah(jenis)} style={{ marginLeft: 'auto', padding: '10px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah</button>
-      </div>
+      {/* === BARIS TOMBOL ATAS DIHILANGIN - FORM LANGSUNG MUNCUL === */}
 
       {showForm && (
         <form onSubmit={simpan} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
           <b>{editId ? 'Edit Transaksi' : 'Tambah Transaksi'}</b>
           <div style={{ display: 'flex', gap: 6 }}>
             {['masuk', 'keluar', 'pindah'].map(j => (
-              <button key={j} type="button" onClick={() => setFormJenis(j)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: formJenis === j ? '#2563eb' : '#f3f4f6', color: formJenis === j ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase' }}>{j === 'pindah' ? 'Pindah Dana' : j}</button>
+              <button key={j} type="button" onClick={() => { setFormJenis(j); setJenis(j) }} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: formJenis === j ? '#2563eb' : '#f3f4f6', color: formJenis === j ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase' }}>{j === 'pindah' ? 'Pindah Dana' : j}</button>
             ))}
           </div>
           <label style={{ fontSize: 13, fontWeight: 'bold' }}>Akun {formJenis === 'pindah' ? 'Asal' : ''}</label>
