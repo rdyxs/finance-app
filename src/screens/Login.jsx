@@ -11,10 +11,13 @@ export default function Login({ onLogin, onLoginSuccess }) {
   const [tokoKetemu, setTokoKetemu] = useState(null)
   const [cariToko, setCariToko] = useState(false)
 
-  // === Cari nama toko begitu kode diketik, misal 001 -> TOKO ABC ===
+  const isAdminNama = nama.trim().toLowerCase() === 'admin'
+
+  // === Cari nama toko, KECUALI kalau 000 (admin) ===
   useEffect(() => {
     const kode = kodeToko.trim()
-    if (kode.length < 1) { setTokoKetemu(null); return }
+    if (!kode) { setTokoKetemu(null); return }
+    if (kode === '000') { setTokoKetemu({ id: 'all', nama: 'SEMUA TOKO (ADMIN)' }); return }
     const t = setTimeout(() => cariNamaToko(kode), 300)
     return () => clearTimeout(t)
   }, [kodeToko])
@@ -22,12 +25,8 @@ export default function Login({ onLogin, onLoginSuccess }) {
   async function cariNamaToko(kode) {
     setCariToko(true)
     try {
-      // 1. Coba cari by kolom kode_toko (kalau udah Boss tambahin di Supabase)
       const r1 = await supabase.from('tokos').select('*').eq('kode_toko', kode).maybeSingle()
       if (r1.data) { setTokoKetemu(r1.data); setCariToko(false); return }
-
-      // 2. Kalau kolom kode_toko belum ada / belum keisi, fallback: cari by ID yang di-padding jadi 001, 002
-      // Contoh: toko id 3 -> 003
       const r2 = await supabase.from('tokos').select('*').order('id', { ascending: true })
       const semua = r2.data || []
       const ketemu = semua.find((t) => {
@@ -36,9 +35,7 @@ export default function Login({ onLogin, onLoginSuccess }) {
         return dariId === kode.padStart(3, '0') || dariKode === kode.padStart(3, '0')
       })
       setTokoKetemu(ketemu || null)
-    } catch {
-      setTokoKetemu(null)
-    }
+    } catch { setTokoKetemu(null) }
     setCariToko(false)
   }
 
@@ -46,44 +43,64 @@ export default function Login({ onLogin, onLoginSuccess }) {
     if (e) e.preventDefault()
     const kode = kodeToko.trim()
     const namaBersih = nama.trim()
-    if (!kode) return alert('Isi Nomor Toko dulu ya, Boss. Contoh: 001')
+    if (!kode) return alert('Isi Nomor Toko dulu ya, Boss. Admin isi 000, user biasa isi 001 / 002 / dst.')
     if (!namaBersih) return alert('Isi Nama User dulu ya, Boss.')
     if (!password) return alert('Isi Password dulu ya, Boss.')
 
+    const isAdmin = namaBersih.toLowerCase() === 'admin'
+
+    // === ADMIN: kode HARUS 000, nggak perlu cari toko ===
+    if (isAdmin && kode !== '000') {
+      return alert('Admin pake Nomor Toko 000 ya, Boss. 000 itu artinya SEMUA TOKO.')
+    }
+    // === USER BIASA: nggak boleh pake 000 ===
+    if (!isAdmin && kode === '000') {
+      return alert('Nomor 000 itu khusus ADMIN, Boss. User biasa isi 001 / 002 / dst sesuai tokonya.')
+    }
+
     setLoading(true)
     try {
-      // 1. Cari tokonya dulu
-      let toko = tokoKetemu
-      if (!toko || String(toko.kode_toko || '').padStart(3, '0') !== kode.padStart(3, '0')) {
-        await cariNamaToko(kode)
-        // Ambil ulang biar fresh
-        const r = await supabase.from('tokos').select('*').order('id', { ascending: true })
-        const semua = r.data || []
-        toko = semua.find((t) => String(t.id).padStart(3, '0') === kode.padStart(3, '0') || String(t.kode_toko || '').padStart(3, '0') === kode.padStart(3, '0'))
+      let toko = null
+      if (!isAdmin) {
+        toko = tokoKetemu
+        if (!toko || (toko.id !== 'all' && String(toko.kode_toko || '').padStart(3, '0') !== kode.padStart(3, '0') && String(toko.id).padStart(3, '0') !== kode.padStart(3, '0'))) {
+          const r = await supabase.from('tokos').select('*').order('id', { ascending: true })
+          const semua = r.data || []
+          toko = semua.find((t) => String(t.id).padStart(3, '0') === kode.padStart(3, '0') || String(t.kode_toko || '').padStart(3, '0') === kode.padStart(3, '0'))
+        }
+        if (!toko) { alert('Nomor Toko ' + kode + ' nggak ketemu, Boss. Cek lagi ya.'); setLoading(false); return }
       }
-      if (!toko) { alert('Nomor Toko ' + kode + ' nggak ketemu, Boss. Cek lagi ya.'); setLoading(false); return }
 
-      // 2. Cari user di app_users
       const { data: userData, error: errUser } = await supabase.from('app_users').select('*').eq('nama', namaBersih).maybeSingle()
       if (errUser || !userData) { alert('User ' + namaBersih + ' nggak ketemu.'); setLoading(false); return }
 
-      // 3. Cek password (sesuaikan sama yang Boss pake: password / pass / kata_sandi)
       const passDb = userData.password || userData.pass || userData.kata_sandi || ''
       if (String(passDb) !== String(password)) { alert('Password salah, Boss.'); setLoading(false); return }
 
-      // 4. Cek admin boleh masuk toko manapun, user biasa HARUS punya akses ke toko ini
-      const isAdmin = String(userData.nama || '').toLowerCase() === 'admin' || String(userData.email || '').toLowerCase() === 'admin'
-      const akses = userData.allowed_tokos || userData.toko_ids || []
-      const aksesStr = (Array.isArray(akses) ? akses : []).map((x) => String(x))
-      if (!isAdmin && !aksesStr.includes(String(toko.id))) {
-        alert('User ' + namaBersih + ' bukan user Toko ' + kode + ' - ' + (toko.nama || '') + ', Boss. Minta admin daftarin dulu di Kelola Toko.');
-        setLoading(false)
-        return
+      // User biasa HARUS punya akses ke toko itu. Admin bebas.
+      if (!isAdmin) {
+        const akses = userData.allowed_tokos || userData.toko_ids || []
+        const aksesStr = (Array.isArray(akses) ? akses : []).map((x) => String(x))
+        if (!aksesStr.includes(String(toko.id))) {
+          alert('User ' + namaBersih + ' bukan user Toko ' + kode + ' - ' + (toko.nama || '') + ', Boss. Minta admin daftarin dulu di Kelola Toko / Kelola User.');
+          setLoading(false)
+          return
+        }
       }
 
-      // 5. Berhasil - kirim user + toko yang dipilih ke page.tsx
-      const userFinal = { ...userData, allowed_tokos: isAdmin ? aksesStr : aksesStr, toko_login_id: toko.id, toko_login_kode: kode, toko_login_nama: toko.nama }
-      try { localStorage.setItem('user', JSON.stringify(userFinal)); localStorage.setItem('toko_terpilih', String(toko.id)) } catch {}
+      const userFinal = {
+        ...userData,
+        allowed_tokos: userData.allowed_tokos || [],
+        toko_login_id: isAdmin ? null : toko.id,
+        toko_login_kode: kode,
+        toko_login_nama: isAdmin ? 'SEMUA TOKO' : toko.nama,
+      }
+      try {
+        localStorage.setItem('user', JSON.stringify(userFinal))
+        // Admin: jangan kunci ke 1 toko, biar bisa pilih semua. User biasa: kunci ke tokonya.
+        if (!isAdmin) localStorage.setItem('toko_terpilih', String(toko.id))
+        else localStorage.removeItem('toko_terpilih')
+      } catch {}
       if (onLogin) onLogin(userFinal)
       if (onLoginSuccess) onLoginSuccess(userFinal)
     } catch (err) {
@@ -96,7 +113,6 @@ export default function Login({ onLogin, onLoginSuccess }) {
 
   return (
     <form onSubmit={handleLogin} style={{ background: '#fff', padding: 20, borderRadius: 16, boxShadow: '0 4px 16px rgba(0,0,0,0.1)', textAlign: 'left' }}>
-      {/* === NOMOR TOKO === */}
       <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', color: '#333' }}>Nomor Toko</label>
       <input
         value={kodeToko}
@@ -107,22 +123,21 @@ export default function Login({ onLogin, onLoginSuccess }) {
       />
       <div style={{ minHeight: 20, fontSize: 12, marginBottom: 8, textAlign: 'center' }}>
         {cariToko ? <span style={{ color: '#888' }}>Mencari toko...</span>
+          : kodeToko === '000' ? <span style={{ color: '#2563eb', fontWeight: 'bold' }}>✓ 000 - SEMUA TOKO (ADMIN)</span>
           : kodeToko && tokoKetemu ? <span style={{ color: '#16a34a', fontWeight: 'bold' }}>✓ {kodeToko.padStart(3, '0')} - {namaTokoPreview.toUpperCase()}</span>
           : kodeToko ? <span style={{ color: '#dc2626' }}>✕ Nomor toko nggak ketemu</span>
-          : <span style={{ color: '#888' }}>Contoh: 001 = TOKO ABC, 002 = TOKO XYZ</span>}
+          : <span style={{ color: '#888' }}>Admin isi 000 • User isi 001 / 002 / dst</span>}
       </div>
 
-      {/* === NAMA USER === */}
       <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', color: '#333' }}>Nama User</label>
       <input
         value={nama}
         onChange={(e) => setNama(e.target.value)}
-        placeholder="ABC"
+        placeholder="ADMIN / ABC"
         autoCapitalize="characters"
         style={{ width: '100%', padding: 12, borderRadius: 10, border: '1px solid #ddd', margin: '6px 0 12px', boxSizing: 'border-box', fontSize: 15, textTransform: 'uppercase' }}
       />
 
-      {/* === PASSWORD === */}
       <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', color: '#333' }}>Password</label>
       <div style={{ position: 'relative' }}>
         <input
@@ -140,7 +155,7 @@ export default function Login({ onLogin, onLoginSuccess }) {
       </button>
 
       <div style={{ fontSize: 11, color: '#888', textAlign: 'center', marginTop: 10 }}>
-        Login pake Nomor Toko. Contoh: Toko 001, User ABC
+        {isAdminNama ? 'Admin: Nomor Toko isi 000 = Semua Toko' : 'Login pake Nomor Toko. Contoh: Toko 001, User ABC'}
       </div>
     </form>
   )
