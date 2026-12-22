@@ -10,45 +10,40 @@ const ALL_MENUS = [
   { id: 'toko', label: 'Kelola Toko' },
   { id: 'user', label: 'Kelola User' },
 ]
-const GLOBAL_PERMS = [
+
+const ALL_PERMS = [
   { id: 'read', label: 'Lihat' },
   { id: 'add', label: 'Tambah' },
   { id: 'edit', label: 'Edit' },
   { id: 'delete', label: 'Hapus' },
 ]
 
-function normalizeAllowed(raw) {
+// Lebar kolom centang - HARUS SAMA antara header & baris, biar sejajar
+// Urutannya: Lihat | Tambah | Edit | Hapus
+const GRID_COLS = '1fr 38px 48px 30px 40px'
+
+function normalizeMenus(raw) {
   if (!raw) return {}
   if (Array.isArray(raw)) {
     const o = {}
-    raw.forEach(m => { o[m] = ['read', 'add', 'edit', 'delete'] })
+    raw.forEach(m => { o[m] = ['read'] })
     return o
   }
-  return raw
-}
-
-// === BARU: Kode toko - kalau kolom kode_toko belum ada, pake ID jadi 001, 002 ===
-function kodeTokoOf(t) {
-  if (!t) return '000'
-  return String(t.kode_toko || t.id).padStart(3, '0')
-}
-function labelToko(t) {
-  return kodeTokoOf(t) + ' - ' + (t.nama || t.nama_toko || t.name || '')
+  return raw || {}
 }
 
 export default function KelolaUser(props) {
   const [users, setUsers] = useState([])
   const [tokos, setTokos] = useState([])
-  const [nama, setNama] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [menus, setMenus] = useState([])
-  const [globalPerms, setGlobalPerms] = useState(['read'])
+  const [menus, setMenus] = useState({})
   const [allowedTokos, setAllowedTokos] = useState([])
   const [editId, setEditId] = useState(null)
   const [showForm, setShowForm] = useState(false)
-  // === BARU: state buat edit kode toko ===
-  const [editKode, setEditKode] = useState({})
+  const [showTambahToko, setShowTambahToko] = useState(false)
+  const [namaTokoBaru, setNamaTokoBaru] = useState('')
+  const [tokoBaruAktif, setTokoBaruAktif] = useState(true)
 
   async function load() {
     const { data } = await supabase.from('app_users').select('*').order('created_at', { ascending: false })
@@ -58,195 +53,237 @@ export default function KelolaUser(props) {
       const t2 = await supabase.from('toko').select('*').order('created_at', { ascending: false })
       t = t2
     }
-    if (t.data) {
-      setTokos(t.data)
-      const m = {}
-      t.data.forEach(x => { m[x.id] = kodeTokoOf(x) })
-      setEditKode(m)
-    }
+    if (t.data) setTokos(t.data)
   }
   useEffect(() => { load() }, [])
 
-  function toggleMenu(id) {
-    if (menus.includes(id)) setMenus(menus.filter(x => x !== id))
-    else setMenus([...menus, id])
+  function isAdminUser(u) {
+    if (!u) return false
+    return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
   }
-  function toggleGlobal(id) {
-    if (globalPerms.includes(id)) setGlobalPerms(globalPerms.filter(x => x !== id))
-    else setGlobalPerms([...globalPerms, id])
+  const editUser = users.find(u => String(u.id) === String(editId))
+  const editIsAdmin = isAdminUser(editUser)
+
+  function toggleMenu(menuId) {
+    setMenus(prev => {
+      const next = { ...prev }
+      if (next[menuId]) delete next[menuId]
+      else next[menuId] = ['read']
+      return next
+    })
   }
-  function toggleToko(id) {
-    const sid = String(id)
-    const cur = allowedTokos.map(x => String(x))
-    if (cur.includes(sid)) setAllowedTokos(allowedTokos.filter(x => String(x) !== sid))
-    else setAllowedTokos([...allowedTokos, id])
+  function togglePerm(menuId, permId) {
+    setMenus(prev => {
+      const cur = prev[menuId] || []
+      let nextPerms
+      if (cur.includes(permId)) nextPerms = cur.filter(x => x !== permId)
+      else nextPerms = [...cur, permId]
+      if (nextPerms.length === 0) {
+        const next = { ...prev }
+        delete next[menuId]
+        return next
+      }
+      return { ...prev, [menuId]: nextPerms }
+    })
+  }
+  function toggleToko(tokoId) {
+    const idStr = String(tokoId)
+    if (allowedTokos.map(x => String(x)).includes(idStr)) setAllowedTokos(allowedTokos.filter(x => String(x) !== idStr))
+    else setAllowedTokos([...allowedTokos, tokoId])
   }
 
-  function resetForm() {
-    setNama(''); setEmail(''); setPassword(''); setMenus([]); setGlobalPerms(['read']); setAllowedTokos([]); setEditId(null); setShowForm(false)
+  // === CENTANG AKTIF / NONAKTIF TOKO DI DAFTAR - LANGSUNG KE-SAVE ===
+  async function toggleAktifToko(t, e) {
+    e.stopPropagation()
+    const baru = t.is_active === false ? true : false
+    // Update tampilan dulu biar langsung kerasa
+    setTokos(prev => prev.map(x => x.id === t.id ? { ...x, is_active: baru } : x))
+    const { error } = await supabase.from('tokos').update({ is_active: baru }).eq('id', t.id)
+    if (error) {
+      alert(error.message)
+      setTokos(prev => prev.map(x => x.id === t.id ? { ...x, is_active: !baru } : x))
+    }
   }
+
+  async function simpanTokoBaru() {
+    if (!namaTokoBaru.trim()) return alert('Nama toko belum diisi')
+    const { data, error } = await supabase.from('tokos').insert([{ nama: namaTokoBaru.trim(), is_active: tokoBaruAktif }]).select().single()
+    if (error) return alert(error.message)
+    setTokos(prev => [data, ...prev])
+    setAllowedTokos(prev => [...prev, data.id])
+    setNamaTokoBaru(''); setTokoBaruAktif(true); setShowTambahToko(false)
+  }
+
   function bukaTambah() {
-    resetForm()
-    setShowForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setEditId(null); setEmail(''); setPassword(''); setMenus({}); setAllowedTokos([]); setShowForm(true); setShowTambahToko(false)
+  }
+  function bukaEdit(u) {
+    setEditId(u.id)
+    setEmail(u.email || u.nama || '')
+    setPassword('')
+    setMenus(normalizeMenus(u.allowed_menus))
+    setAllowedTokos(Array.isArray(u.allowed_tokos) ? u.allowed_tokos : [])
+    setShowForm(true); setShowTambahToko(false)
+  }
+  function tutupForm() {
+    setShowForm(false); setEditId(null); setEmail(''); setPassword(''); setMenus({}); setAllowedTokos([]); setShowTambahToko(false); setNamaTokoBaru(''); setTokoBaruAktif(true)
   }
 
-  async function simpan(e) {
-    e.preventDefault()
-    if (!nama.trim() || !email.trim()) { alert('Nama & Email wajib'); return }
-    if (!editId && !password.trim()) { alert('Password wajib untuk user baru'); return }
-    const allowed_menus = {}
-    menus.forEach(m => { allowed_menus[m] = globalPerms })
-    const payload = { nama: nama.trim(), email: email.trim(), allowed_menus, allowed_tokos: allowedTokos }
+  async function simpan() {
+    if (!email.trim()) return alert('Email / Username belum diisi')
+    if (!editId && !password.trim()) return alert('Password belum diisi')
+    if (!editIsAdmin) {
+      if (Object.keys(menus).length === 0) return alert('Pilih minimal 1 menu')
+      if (allowedTokos.length === 0) return alert('Pilih minimal 1 toko')
+    }
+    const payload = { nama: email.trim(), email: email.trim() }
     if (password.trim()) payload.password = password.trim()
+    if (!editIsAdmin) {
+      payload.allowed_menus = menus
+      payload.allowed_tokos = allowedTokos.map(x => Number(x))
+    }
     if (editId) {
       const { error } = await supabase.from('app_users').update(payload).eq('id', editId)
-      if (error) { alert(error.message); return }
-      alert('User berhasil di-edit')
+      if (error) return alert(error.message)
     } else {
-      const { error } = await supabase.from('app_users').insert([{ ...payload, toko_id: 3 }])
-      if (error) { alert(error.message); return }
-      alert('User berhasil ditambah')
+      const { data: cek } = await supabase.from('app_users').select('id').or(`nama.ilike.${email.trim()},email.ilike.${email.trim()}`).limit(1)
+      if (cek && cek.length > 0) return alert('Username / Email ini sudah dipakai')
+      const { error } = await supabase.from('app_users').insert([payload])
+      if (error) return alert(error.message)
     }
-    resetForm(); load()
+    tutupForm(); load()
   }
 
-  function mulaiEdit(u) {
-    const p = normalizeAllowed(u.allowed_menus)
-    const mList = Object.keys(p)
-    const g = mList.length > 0 ? (p[mList[0]] || ['read']) : ['read']
-    setEditId(u.id); setNama(u.nama || ''); setEmail(u.email || ''); setPassword('')
-    setMenus(mList); setGlobalPerms(g); setAllowedTokos(u.allowed_tokos || []); setShowForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  async function hapus(id) {
-    if (!confirm('Hapus user ini?')) return
-    await supabase.from('app_users').delete().eq('id', id)
-    load()
-  }
-
-  // === BARU: simpan kode toko yang diedit ===
-  async function simpanKodeToko(toko) {
-    const kodeBaru = String(editKode[toko.id] || '').trim()
-    if (!kodeBaru) return alert('Kode toko nggak boleh kosong, Boss.')
-    if (kodeBaru === '000') return alert('000 itu khusus ADMIN / SEMUA TOKO, Boss. Pake 001 ke atas ya.')
-    const kodeFix = kodeBaru.padStart(3, '0')
-    const kembar = tokos.find(t => String(t.id) !== String(toko.id) && kodeTokoOf(t) === kodeFix)
-    if (kembar) return alert('Kode ' + kodeFix + ' udah dipake ' + (kembar.nama || '') + ', Boss. Pake kode lain ya.')
-    const { error } = await supabase.from('tokos').update({ kode_toko: kodeFix }).eq('id', toko.id)
-    if (error) {
-      if (String(error.message || '').includes('kode_toko')) {
-        alert('Kolom kode_toko belum ada, Boss. Jalanin ini di Supabase SQL dulu ya:\n\nALTER TABLE tokos ADD COLUMN IF NOT EXISTS kode_toko TEXT UNIQUE;\nUPDATE tokos SET kode_toko = LPAD(id::text, 3, \'0\') WHERE kode_toko IS NULL;')
-        return
-      }
-      alert('Gagal simpan kode: ' + error.message); return
-    }
-    alert('Kode toko ' + (toko.nama || '') + ' jadi ' + kodeFix + ' ✅')
-    load()
-  }
-
-  function formatAkses(u) {
-    const p = normalizeAllowed(u.allowed_menus)
-    const menuStr = Object.keys(p).map(m => ALL_MENUS.find(x => x.id === m)?.label || m).join(', ') || '-'
-    const firstMenu = Object.keys(p)[0]
-    const userPerms = firstMenu ? (p[firstMenu] || []).map(x => GLOBAL_PERMS.find(y => y.id === x)?.label || x).join(', ') : '-'
-    const tokoStr = (u.allowed_tokos || []).map(tid => {
-      const t = tokos.find(x => String(x.id) === String(tid))
-      return t ? labelToko(t) : null
-    }).filter(Boolean).join(', ')
-    return { menuStr, userPerms, tokoStr }
+  async function hapusUser() {
+    if (editIsAdmin) return alert('User admin tidak bisa dihapus')
+    if (!editId) return
+    if (!confirm(`Yakin hapus user "${email}"?`)) return
+    const { error } = await supabase.from('app_users').delete().eq('id', editId)
+    if (error) return alert(error.message)
+    tutupForm(); load()
   }
 
   return (
-    <div style={{ padding: 16, maxWidth: 600, margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-        <h3 style={{ margin: 0, color: '#1d4ed8', fontWeight: '800' }}>👥 Kelola User</h3>
-        {!showForm && <button onClick={bukaTambah} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold' }}>+ Tambah User</button>}
+    <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <b style={{ color: '#2563eb', fontSize: 16 }}>Kelola User</b>
+        <button onClick={showForm && !editId ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && !editId ? 'Tutup' : '+ Tambah User'}</button>
       </div>
 
       {showForm && (
-      <form onSubmit={simpan} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-        <b>{editId ? 'Edit User' : 'Tambah User'}</b>
-        <input placeholder="Nama" value={nama} onChange={e => setNama(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-        <input placeholder="Email / Username" value={email} onChange={e => setEmail(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-        <input placeholder={editId ? 'Password baru (kosongkan jika tidak ganti)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
+        <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+          <b style={{ fontSize: 14 }}>{editId ? 'Edit User' : 'Tambah User'}</b>
 
-        <b>Akses Menu:</b>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {ALL_MENUS.map(m => (
-            <label key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#f3f4f6', padding: '8px 10px', borderRadius: 8 }}>
-              <input type="checkbox" checked={menus.includes(m.id)} onChange={() => toggleMenu(m.id)} /> {m.label}
-            </label>
-          ))}
-        </div>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Email / Username</label>
+          <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email / Username" disabled={editIsAdmin} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box' }} />
+          {editIsAdmin && <div style={{ fontSize: 12, color: '#888', marginBottom: 6 }}>User admin: username tidak bisa diubah, hanya password.</div>}
 
-        <b>Akses User:</b>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', background: '#eef2ff', padding: '10px', borderRadius: 8 }}>
-          {GLOBAL_PERMS.map(p => (
-            <label key={p.id} style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 14, fontWeight: 'bold' }}>
-              <input type="checkbox" checked={globalPerms.includes(p.id)} onChange={() => toggleGlobal(p.id)} /> {p.label}
-            </label>
-          ))}
-        </div>
-        <div style={{ fontSize: 12, color: '#888' }}>Kalau cuma Lihat = Read Only. Berlaku untuk semua menu yang dicentang di atas.</div>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Password</label>
+          <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={editId ? 'Kosongkan kalau tidak ganti password' : 'Password'} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box' }} />
 
-        <b>Akses Toko:</b>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {tokos.map(t => (
-            <label key={t.id} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#f3f4f6', padding: '8px 10px', borderRadius: 8 }}>
-              <input type="checkbox" checked={allowedTokos.map(x => String(x)).includes(String(t.id))} onChange={() => toggleToko(t.id)} /> {labelToko(t)}
-            </label>
-          ))}
-          {tokos.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada toko. Tambah dulu di Kelola Toko.</div>}
-        </div>
+          {!editIsAdmin && (
+            <>
+              {/* === AKSES MENU - HEADER & BARIS PAKAI GRID YANG SAMA BIAR SEJAJAR === */}
+              <div style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 8, alignItems: 'center', marginTop: 12, padding: '0 10px' }}>
+                <b style={{ fontSize: 13 }}>Akses Menu</b>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Lihat</span>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Tambah</span>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Edit</span>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Hapus</span>
+              </div>
+              <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 6, overflow: 'hidden' }}>
+                {ALL_MENUS.map((m, idx) => {
+                  const aktif = !!menus[m.id]
+                  const perms = menus[m.id] || []
+                  return (
+                    <div key={m.id} style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 8, alignItems: 'center', padding: '10px', borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0', background: aktif ? '#f0f7ff' : '#fff' }}>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: aktif ? 'bold' : 'normal', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={aktif} onChange={() => toggleMenu(m.id)} /> {m.label}
+                      </label>
+                      {ALL_PERMS.map(p => (
+                        <div key={p.id} style={{ display: 'flex', justifyContent: 'center' }}>
+                          <input type="checkbox" disabled={!aktif} checked={perms.includes(p.id)} onChange={() => togglePerm(m.id, p.id)} title={p.label} style={{ width: 16, height: 16, cursor: aktif ? 'pointer' : 'not-allowed', margin: 0 }} />
+                        </div>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold' }}>Simpan</button>
-          <button type="button" onClick={resetForm} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold' }}>Batal</button>
+              {/* === AKSES TOKO === */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+                <b style={{ fontSize: 13 }}>Akses Toko</b>
+                <button onClick={() => setShowTambahToko(!showTambahToko)} style={{ padding: '4px 10px', borderRadius: 20, border: 'none', background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>
+                  {showTambahToko ? 'Tutup' : '+ Tambah Toko'}
+                </button>
+              </div>
+
+              {showTambahToko && (
+                <div style={{ background: '#f0f7ff', padding: 12, borderRadius: 8, marginTop: 8 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Nama Toko Baru</label>
+                  <input value={namaTokoBaru} onChange={e => setNamaTokoBaru(e.target.value)} placeholder="Nama toko baru" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box' }} />
+                  <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={tokoBaruAktif} onChange={e => setTokoBaruAktif(e.target.checked)} /> Toko Aktif
+                  </label>
+                  <button onClick={simpanTokoBaru} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: 8 }}>Simpan Toko Baru</button>
+                </div>
+              )}
+
+              {/* Header kecil buat kolom Aktif di daftar toko */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: '0 10px' }}>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold' }}>Nama Toko</span>
+                <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold' }}>Aktif</span>
+              </div>
+
+              <div style={{ border: '1px solid #eee', borderRadius: 8, marginTop: 4 }}>
+                {tokos.map((t, idx) => {
+                  const aktif = t.is_active !== false
+                  const dicentang = allowedTokos.map(x => String(x)).includes(String(t.id))
+                  return (
+                    <div key={t.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px', borderTop: idx === 0 ? 'none' : '1px solid #f0f0f0', opacity: aktif ? 1 : 0.5, background: dicentang ? '#f0f7ff' : '#fff' }}>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer', flex: 1 }}>
+                        <input type="checkbox" checked={dicentang} onChange={() => toggleToko(t.id)} /> {t.nama || t.name || `Toko ${t.id}`}
+                      </label>
+                      {/* CENTANG AKTIF / NONAKTIF - BISA DIKLIK LANGSUNG DI SINI */}
+                      <label onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, cursor: 'pointer' }} title="Centang = Aktif, lepas = Nonaktif">
+                        <input type="checkbox" checked={aktif} onChange={(e) => toggleAktifToko(t, e)} style={{ width: 16, height: 16, cursor: 'pointer' }} />
+                        <span style={{ fontSize: 11, fontWeight: 'bold', color: '#fff', background: aktif ? '#16a34a' : '#888', padding: '2px 8px', borderRadius: 20 }}>{aktif ? 'Aktif' : 'Nonaktif'}</span>
+                      </label>
+                    </div>
+                  )
+                })}
+                {tokos.length === 0 && <div style={{ padding: 10, fontSize: 13, color: '#888' }}>Belum ada toko</div>}
+              </div>
+            </>
+          )}
+
+          <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+            <button onClick={simpan} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>
+            {editId && !editIsAdmin && (
+              <button onClick={hapusUser} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button>
+            )}
+            <button onClick={tutupForm} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fda4af', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+          </div>
         </div>
-      </form>
       )}
 
-      {/* === BARU: Edit Kode Toko - tampilannya ngikutin gaya file lama === */}
-      <div style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-        <b>🏪 Edit Kode Toko</b>
-        <div style={{ fontSize: 12, color: '#888' }}>Ganti nomornya di sini, Boss. 000 khusus ADMIN, jangan dipake buat toko. Contoh: 001, 002, 003.</div>
-        {tokos.map(t => (
-          <div key={t.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ flex: 1, fontSize: 13, fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nama || t.nama_toko || t.name || '-'}</div>
-            <input
-              value={editKode[t.id] || ''}
-              onChange={e => setEditKode(prev => ({ ...prev, [t.id]: e.target.value.replace(/[^0-9]/g, '').slice(0, 3) }))}
-              inputMode="numeric"
-              style={{ width: 70, padding: '8px 6px', borderRadius: 8, border: '1px solid #ddd', textAlign: 'center', fontWeight: '900', letterSpacing: 2 }}
-            />
-            <button type="button" onClick={() => simpanKodeToko(t)} style={{ padding: '8px 10px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', fontSize: 12 }}>Simpan Kode</button>
-          </div>
-        ))}
-        {tokos.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada toko.</div>}
-      </div>
-
-      <b>Daftar User</b>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {users.map(u => {
-          const { menuStr, userPerms, tokoStr } = formatAkses(u)
+          const isAdmin = isAdminUser(u)
+          const menuList = Object.keys(normalizeMenus(u.allowed_menus))
           return (
-          <div key={u.id} style={{ background: '#fff', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-            <div style={{ flex: 1 }}>
-              <b>{u.nama}</b> <span style={{ fontSize: 12, color: '#888' }}>{u.email}</span><br />
-              <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 4, lineHeight: 1.5 }}>Akses Menu: {menuStr}</div>
-              <div style={{ fontSize: 12, color: '#7c3aed', marginTop: 2, lineHeight: 1.5 }}>Akses User: {userPerms}</div>
-              <div style={{ fontSize: 12, color: '#16a34a', marginTop: 2, lineHeight: 1.5 }}>🏪 Toko: {tokoStr || '-'}</div>
+            <div key={u.id} onClick={() => bukaEdit(u)} style={{ background: '#fff', padding: 12, borderRadius: 10, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', cursor: 'pointer' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <b style={{ fontSize: 14 }}>{u.email || u.nama}</b>
+                {isAdmin && <span style={{ fontSize: 11, background: '#2563eb', color: '#fff', padding: '2px 8px', borderRadius: 20 }}>ADMIN - FULL AKSES</span>}
+              </div>
+              <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>
+                {isAdmin ? 'Semua menu & semua toko • Hanya bisa ganti password' : `Menu: ${menuList.length > 0 ? menuList.join(', ') : '-'} • Toko: ${(u.allowed_tokos || []).join(', ') || '-'}`}
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-              <button onClick={() => mulaiEdit(u)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#eef' }}>Edit</button>
-              <button onClick={() => hapus(u.id)} style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#fee' }}>Hapus</button>
-            </div>
-          </div>
           )
         })}
-        {users.length === 0 && <div style={{ fontSize: 13, color: '#888' }}>Belum ada user.</div>}
+        {users.length === 0 && <div style={{ textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada user</div>}
       </div>
     </div>
   )
