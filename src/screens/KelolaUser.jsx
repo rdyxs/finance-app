@@ -18,8 +18,6 @@ const ALL_PERMS = [
   { id: 'delete', label: 'Hapus' },
 ]
 
-// Lebar kolom centang - HARUS SAMA antara header & baris, biar sejajar
-// Urutannya: Lihat | Tambah | Edit | Hapus
 const GRID_COLS = '1fr 38px 48px 30px 40px'
 
 function normalizeMenus(raw) {
@@ -32,13 +30,21 @@ function normalizeMenus(raw) {
   return raw || {}
 }
 
-// === BARU: Kode toko - kalau kolom kode_toko belum ada, pake ID jadi 001, 002 ===
 function kodeTokoOf(t) {
   if (!t) return '000'
   return String(t.kode_toko || t.id).padStart(3, '0')
 }
 function labelToko(t) {
   return kodeTokoOf(t) + ' - ' + (t.nama || t.name || `Toko ${t.id}`)
+}
+// === BARU: sort toko berdasarkan nomor urut (kode_toko) kecil -> gede ===
+function sortByKode(list) {
+  return [...(list || [])].sort((a, b) => {
+    const ka = kodeTokoOf(a)
+    const kb = kodeTokoOf(b)
+    if (ka === kb) return String(a.id).localeCompare(String(b.id))
+    return ka.localeCompare(kb)
+  })
 }
 
 export default function KelolaUser(props) {
@@ -53,7 +59,6 @@ export default function KelolaUser(props) {
   const [showTambahToko, setShowTambahToko] = useState(false)
   const [namaTokoBaru, setNamaTokoBaru] = useState('')
   const [tokoBaruAktif, setTokoBaruAktif] = useState(true)
-  // === BARU: state buat edit kode toko ===
   const [editKode, setEditKode] = useState({})
 
   async function load() {
@@ -65,9 +70,11 @@ export default function KelolaUser(props) {
       t = t2
     }
     if (t.data) {
-      setTokos(t.data)
+      // === SORT DI SINI: habis ambil dari Supabase, langsung urutin by kode_toko ===
+      const sorted = sortByKode(t.data)
+      setTokos(sorted)
       const m = {}
-      t.data.forEach(x => { m[x.id] = kodeTokoOf(x) })
+      sorted.forEach(x => { m[x.id] = kodeTokoOf(x) })
       setEditKode(m)
     }
   }
@@ -108,20 +115,17 @@ export default function KelolaUser(props) {
     else setAllowedTokos([...allowedTokos, tokoId])
   }
 
-  // === CENTANG AKTIF / NONAKTIF TOKO DI DAFTAR - LANGSUNG KE-SAVE ===
   async function toggleAktifToko(t, e) {
     e.stopPropagation()
     const baru = t.is_active === false ? true : false
-    // Update tampilan dulu biar langsung kerasa
-    setTokos(prev => prev.map(x => x.id === t.id ? { ...x, is_active: baru } : x))
+    setTokos(prev => sortByKode(prev.map(x => x.id === t.id ? { ...x, is_active: baru } : x)))
     const { error } = await supabase.from('tokos').update({ is_active: baru }).eq('id', t.id)
     if (error) {
       alert(error.message)
-      setTokos(prev => prev.map(x => x.id === t.id ? { ...x, is_active: !baru } : x))
+      setTokos(prev => sortByKode(prev.map(x => x.id === t.id ? { ...x, is_active: !baru } : x)))
     }
   }
 
-  // === BARU: Simpan kode toko yang diedit ===
   async function simpanKodeToko(toko) {
     const kodeBaru = String(editKode[toko.id] || '').trim()
     if (!kodeBaru) return alert('Kode toko nggak boleh kosong, Boss.')
@@ -143,7 +147,6 @@ export default function KelolaUser(props) {
 
   async function simpanTokoBaru() {
     if (!namaTokoBaru.trim()) return alert('Nama toko belum diisi')
-    // === BARU: toko baru otomatis dapet kode berikutnya, misal udah ada 001-003 -> jadi 004 ===
     let kodeBaru = '001'
     try {
       const nums = tokos.map(t => parseInt(kodeTokoOf(t), 10)).filter(n => !isNaN(n))
@@ -153,18 +156,17 @@ export default function KelolaUser(props) {
     const payloadBaru = { nama: namaTokoBaru.trim(), is_active: tokoBaruAktif, kode_toko: kodeBaru }
     const { data, error } = await supabase.from('tokos').insert([payloadBaru]).select().single()
     if (error) {
-      // Kalau kolom kode_toko belum ada, coba lagi tanpa kode_toko biar nggak gagal total
       if (String(error.message || '').includes('kode_toko')) {
         const r2 = await supabase.from('tokos').insert([{ nama: namaTokoBaru.trim(), is_active: tokoBaruAktif }]).select().single()
         if (r2.error) return alert(r2.error.message)
-        setTokos(prev => [r2.data, ...prev])
+        setTokos(prev => sortByKode([r2.data, ...prev]))
         setAllowedTokos(prev => [...prev, r2.data.id])
         setNamaTokoBaru(''); setTokoBaruAktif(true); setShowTambahToko(false)
         return
       }
       return alert(error.message)
     }
-    setTokos(prev => [data, ...prev])
+    setTokos(prev => sortByKode([data, ...prev]))
     setAllowedTokos(prev => [...prev, data.id])
     setNamaTokoBaru(''); setTokoBaruAktif(true); setShowTambahToko(false)
   }
@@ -238,7 +240,6 @@ export default function KelolaUser(props) {
 
           {!editIsAdmin && (
             <>
-              {/* === AKSES MENU - HEADER & BARIS PAKAI GRID YANG SAMA BIAR SEJAJAR === */}
               <div style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 8, alignItems: 'center', marginTop: 12, padding: '0 10px' }}>
                 <b style={{ fontSize: 13 }}>Akses Menu</b>
                 <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold', textAlign: 'center' }}>Lihat</span>
@@ -265,7 +266,6 @@ export default function KelolaUser(props) {
                 })}
               </div>
 
-              {/* === AKSES TOKO === */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
                 <b style={{ fontSize: 13 }}>Akses Toko</b>
                 <button onClick={() => setShowTambahToko(!showTambahToko)} style={{ padding: '4px 10px', borderRadius: 20, border: 'none', background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 'bold', cursor: 'pointer' }}>
@@ -284,7 +284,6 @@ export default function KelolaUser(props) {
                 </div>
               )}
 
-              {/* Header kecil buat kolom Aktif di daftar toko */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, padding: '0 10px' }}>
                 <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold' }}>Nama Toko</span>
                 <span style={{ fontSize: 11, color: '#888', fontWeight: 'bold' }}>Kode • Aktif</span>
@@ -299,7 +298,6 @@ export default function KelolaUser(props) {
                       <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer', flex: 1 }}>
                         <input type="checkbox" checked={dicentang} onChange={() => toggleToko(t.id)} /> {labelToko(t)}
                       </label>
-                      {/* === BARU: Edit Kode Toko langsung di sini === */}
                       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
                         <input
                           value={editKode[t.id] || ''}
@@ -310,7 +308,6 @@ export default function KelolaUser(props) {
                         />
                         <button type="button" onClick={() => simpanKodeToko(t)} style={{ padding: '6px 8px', borderRadius: 6, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', fontSize: 11, cursor: 'pointer' }}>Simpan</button>
                       </div>
-                      {/* CENTANG AKTIF / NONAKTIF - BISA DIKLIK LANGSUNG DI SINI */}
                       <label onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, cursor: 'pointer' }} title="Centang = Aktif, lepas = Nonaktif">
                         <input type="checkbox" checked={aktif} onChange={(e) => toggleAktifToko(t, e)} style={{ width: 16, height: 16, cursor: 'pointer' }} />
                         <span style={{ fontSize: 11, fontWeight: 'bold', color: '#fff', background: aktif ? '#16a34a' : '#888', padding: '2px 8px', borderRadius: 20 }}>{aktif ? 'Aktif' : 'Nonaktif'}</span>
@@ -337,11 +334,12 @@ export default function KelolaUser(props) {
         {users.map(u => {
           const isAdmin = isAdminUser(u)
           const menuList = Object.keys(normalizeMenus(u.allowed_menus))
-          // === BARU: di Daftar User, Toko-nya tampil pake kode juga, bukan cuma ID ===
           const tokoLabelList = (u.allowed_tokos || []).map(tid => {
             const t = tokos.find(x => String(x.id) === String(tid))
             return t ? labelToko(t) : String(tid)
           })
+          // Sort juga yang di daftar user, biar ngikutin nomor urut juga
+          const tokoLabelSorted = [...tokoLabelList].sort((a, b) => a.localeCompare(b))
           return (
             <div key={u.id} onClick={() => bukaEdit(u)} style={{ background: '#fff', padding: 12, borderRadius: 10, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', cursor: 'pointer' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -349,7 +347,7 @@ export default function KelolaUser(props) {
                 {isAdmin && <span style={{ fontSize: 11, background: '#2563eb', color: '#fff', padding: '2px 8px', borderRadius: 20 }}>ADMIN - FULL AKSES</span>}
               </div>
               <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>
-                {isAdmin ? 'Semua menu & semua toko • Hanya bisa ganti password' : `Menu: ${menuList.length > 0 ? menuList.join(', ') : '-'} • Toko: ${tokoLabelList.length > 0 ? tokoLabelList.join(', ') : '-'}`}
+                {isAdmin ? 'Semua menu & semua toko • Hanya bisa ganti password' : `Menu: ${menuList.length > 0 ? menuList.join(', ') : '-'} • Toko: ${tokoLabelSorted.length > 0 ? tokoLabelSorted.join(', ') : '-'}`}
               </div>
             </div>
           )
