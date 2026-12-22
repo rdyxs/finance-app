@@ -2,12 +2,21 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 
+// BARU: Hanya ditambah helper Kode Toko
+function kapital(s) { return String(s || '').toUpperCase() }
+function kodeTokoOf(t) {
+  if (!t) return '000'
+  return String(t.kode_toko || t.id).padStart(3, '0')
+}
+
 export default function Kategori({ user, tokoId, toko }) {
   const [list, setList] = useState([])
   const [nama, setNama] = useState('')
   const [editId, setEditId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
+  // BARU: Kode Toko - diambil dari props toko, kalau belum ada diambil dari tabel tokos
+  const [tokoKode, setTokoKode] = useState(toko?.kode_toko || null)
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
 
@@ -23,6 +32,22 @@ export default function Kategori({ user, tokoId, toko }) {
     if (!x) return false
     return String(x.toko_id) === String(tokoIdNum)
   }
+
+  // BARU: Kalau kode toko belum ikut dari page.jsx, ambil dari tabel tokos
+  useEffect(() => {
+    if (toko?.kode_toko) { setTokoKode(toko.kode_toko); return }
+    if (!tokoIdNum) { setTokoKode(null); return }
+    async function ambilKode() {
+      const { data } = await supabase.from('tokos').select('kode_toko').eq('id', tokoIdNum).maybeSingle()
+      if (data?.kode_toko) setTokoKode(data.kode_toko)
+      else setTokoKode(null)
+    }
+    ambilKode()
+  }, [tokoIdNum, toko?.kode_toko])
+
+  // BARU: Kode Toko yang ditampilkan - dari tokoKode (tabel) atau dari props toko, atau dari id toko
+  const kodeTampil = tokoKode ? String(tokoKode).padStart(3, '0') : (toko ? kodeTokoOf(toko) : (tokoIdNum ? String(tokoIdNum).padStart(3, '0') : '---'))
+  const namaTokoTampil = kapital(toko?.nama || toko?.nama_toko || toko?.name || '')
 
   async function load() {
     // === AKSES: toko bukan punya dia -> jangan load apa-apa ===
@@ -92,6 +117,15 @@ export default function Kategori({ user, tokoId, toko }) {
         <button onClick={showForm && !editId ? tutupForm : bukaTambah} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{showForm && !editId ? '✕ Tutup' : '+ Tambah Kategori'}</button>
       </div>
 
+      {/* Kode Toko - HANYA di judul atas, mewakili semua baris di bawahnya */}
+      {tokoIdNum && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <span style={{ fontSize: 22, fontWeight: '900', color: '#2563eb', letterSpacing: 2, lineHeight: 1, border: '2px solid #2563eb', borderRadius: 8, padding: '4px 10px', background: '#eef2ff' }}>{kodeTampil}</span>
+          <span style={{ fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase' }}>{namaTokoTampil || `Toko ${kodeTampil}`}</span>
+          <span style={{ fontSize: 12, color: '#888' }}>Kode Toko</span>
+        </div>
+      )}
+
       {/* FORM - CUMA MUNCUL KALAU KLIK + TAMBAH KATEGORI / EDIT */}
       {showForm && (
         <div style={{ background: '#fff', padding: 16, borderRadius: 10, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
@@ -105,12 +139,13 @@ export default function Kategori({ user, tokoId, toko }) {
       )}
 
       {/* DAFTAR - SAMA KAYAK DAFTAR TOKO */}
-      <b style={{ fontSize: 14 }}>Daftar Kategori {toko ? `- ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
+      <b style={{ fontSize: 14 }}>Daftar Kategori {toko ? `- ${kodeTampil} - ${toko.nama || toko.nama_toko || toko.name}` : ''}</b>
       <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {loading && <div style={{ textAlign: 'center', color: '#888' }}>Loading...</div>}
         {!loading && list.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada kategori untuk toko ini. Klik + Tambah Kategori.</div>}
         {list.map(x => (
           <div key={x.id} style={{ background: '#fff', padding: '12px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            {/* REVISI: Kode Toko di baris DIHAPUS - sudah diwakili judul atas */}
             <div>
               <b style={{ fontSize: 14 }}>{x.nama}</b>
               <div style={{ fontSize: 11, color: '#888' }}>{x.created_at ? new Date(x.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
