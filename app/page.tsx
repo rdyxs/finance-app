@@ -25,7 +25,6 @@ export default function Home() {
   const [showToko, setShowToko] = useState(false)
   const [dashboardKey, setDashboardKey] = useState(0)
   const [showExitConfirm, setShowExitConfirm] = useState(false)
-  const [debugAkses, setDebugAkses] = useState('...')
   const menuRef = useRef(menu)
   menuRef.current = menu
   const [branding, setBranding] = useState({ logo: '', logoImg: '', judul: 'APK KUG', keterangan: 'Kelola keuangan dengan gampang' })
@@ -48,11 +47,17 @@ export default function Home() {
     return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
   }
   const isAdmin = isAdminUser(user)
+  // === BARU: user biasa = CUMA LIHAT, nggak bisa tambah/edit/hapus ===
+  const isReadOnly = !isAdmin
   const allowedTokos = (user?.allowed_tokos || []).map((x: any) => String(x))
   const tokosTerlihat = isAdmin ? tokos : tokos.filter((t: any) => allowedTokos.includes(String(t.id)))
   function bolehAksesTokoId(id: any) {
     if (isAdmin) return true
     return allowedTokos.includes(String(id))
+  }
+  function blokKalauReadOnly() {
+    if (isReadOnly) { alert('Akun kamu hanya bisa LIHAT aja, Boss. Nggak bisa tambah / edit / hapus. Minta admin kalau mau diubah.'); return true }
+    return false
   }
 
   function updateFavicon(logoImg: string, judul: string) {
@@ -97,46 +102,27 @@ export default function Home() {
     setMemoDue((data || []).map((m: any) => m.jatuh_tempo).filter(Boolean))
   }
 
-  // === FIX AKSES TOKO: tabel users NGGAK ADA di Supabase Boss - coba semua nama tabel yang mungkin ===
   async function ambilProfilFresh(u: any) {
     try {
       const email = (u?.email || '').trim()
       const nama = (u?.nama || u?.username || u?.name || '').trim()
-      if (!email && !nama) { setDebugAkses('email + nama kosong'); return u }
-      // Daftar nama tabel yang mungkin dipake Kelola User / Login di project Boss
-      const namaTabelList = ['users', 'user', 'pengguna', 'profiles', 'profile', 'karyawan', 'members', 'akun_user', 'app_users', 'data_user', 'master_user']
-      let lastError = ''
-      for (const tbl of namaTabelList) {
-        // Coba by email
-        if (email) {
-          const r = await supabase.from(tbl).select('*').eq('email', email).maybeSingle()
-          if (r.data) {
-            const akses = r.data.allowed_tokos || r.data.toko_ids || r.data.allowed_toko_ids || r.data.akses_toko || r.data.toko_akses || r.data.allowed_tokos_id || []
-            const listAkses = Array.isArray(akses) ? akses : (typeof akses === 'string' ? (() => { try { return JSON.parse(akses) } catch { return [akses] } })() : [])
-            setDebugAkses('KETEMU di tabel: ' + tbl + ' | email=' + email + ' | allowed_tokos=' + JSON.stringify(listAkses))
-            const merged = { ...u, ...r.data, allowed_tokos: listAkses }
-            try { localStorage.setItem('user', JSON.stringify(merged)) } catch {}
-            return merged
-          }
-          if (r.error && !String(r.error.message || '').includes('Could not find the table')) lastError = tbl + ': ' + r.error.message
-        }
-        // Coba by nama (kalau Login nyimpen nama, bukan email)
-        if (nama) {
-          const r2 = await supabase.from(tbl).select('*').eq('nama', nama).maybeSingle()
-          if (r2.data) {
-            const akses = r2.data.allowed_tokos || r2.data.toko_ids || r2.data.allowed_toko_ids || r2.data.akses_toko || r2.data.toko_akses || r2.data.allowed_tokos_id || []
-            const listAkses = Array.isArray(akses) ? akses : (typeof akses === 'string' ? (() => { try { return JSON.parse(akses) } catch { return [akses] } })() : [])
-            setDebugAkses('KETEMU di tabel: ' + tbl + ' | nama=' + nama + ' | allowed_tokos=' + JSON.stringify(listAkses))
-            const merged = { ...u, ...r2.data, allowed_tokos: listAkses }
-            try { localStorage.setItem('user', JSON.stringify(merged)) } catch {}
-            return merged
-          }
-          if (r2.error && !String(r2.error.message || '').includes('Could not find the table')) lastError = tbl + ': ' + r2.error.message
-        }
+      if (!email && !nama) return u
+      let data: any = null
+      if (email) {
+        const r = await supabase.from('app_users').select('*').eq('email', email).maybeSingle()
+        if (r.data) data = r.data
       }
-      setDebugAkses('NGGAK KETEMU di tabel manapun. email=' + email + ' nama=' + nama + ' | error terakhir: ' + lastError + ' | Cek nama tabel di Supabase > Table Editor ya, Boss.')
-      return u
-    } catch (e: any) { setDebugAkses('ERROR: ' + (e?.message || String(e))); return u }
+      if (!data && nama) {
+        const r2 = await supabase.from('app_users').select('*').eq('nama', nama).maybeSingle()
+        if (r2.data) data = r2.data
+      }
+      if (!data) return u
+      const akses = data.allowed_tokos || data.toko_ids || []
+      const listAkses = Array.isArray(akses) ? akses : (typeof akses === 'string' ? (() => { try { return JSON.parse(akses) } catch { return [akses] } })() : [])
+      const merged = { ...u, ...data, allowed_tokos: listAkses }
+      try { localStorage.setItem('user', JSON.stringify(merged)) } catch {}
+      return merged
+    } catch { return u }
   }
 
   async function cekUser() {
@@ -277,6 +263,7 @@ export default function Home() {
   }
 
   function klikTambahHeader() {
+    if (blokKalauReadOnly()) return
     if (menu === 'dashboard') {
       window.dispatchEvent(new Event('dashboard-tambah-transaksi'))
     } else {
@@ -317,6 +304,7 @@ export default function Home() {
   }
 
   async function simpanBranding() {
+    if (blokKalauReadOnly()) return
     const b = { logo: '', logoImg: editLogoImg || '', judul: editJudul.trim() || 'APK KUG', keterangan: editKet.trim() }
     setBranding(b)
     try { localStorage.setItem('app_branding', JSON.stringify(b)) } catch {}
@@ -410,7 +398,7 @@ export default function Home() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => setShowSidebar(true)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>☰</button>
           <button onClick={klikHome} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', background: menu === 'dashboard' ? '#eef2ff' : '#fff', fontWeight: 'bold', cursor: 'pointer' }}>🏠</button>
-          <button onClick={klikTambahHeader} title="Tambah Transaksi" style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>+</button>
+          {!isReadOnly && <button onClick={klikTambahHeader} title="Tambah Transaksi" style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 1, cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>+</button>}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative' }}>
           <button onClick={() => { setShowToko(!showToko); setShowProfile(false); setShowCalendar(false); setShowCalc(false) }} title={toko ? (toko.nama || toko.nama_toko || toko.name) : 'Pilih Toko'} style={{ padding: '8px 10px', borderRadius: 8, border: showToko ? '2px solid #2563eb' : '1px solid #ddd', background: showToko ? '#eef2ff' : '#fff', fontSize: 18, cursor: 'pointer' }}>🏪</button>
@@ -427,7 +415,7 @@ export default function Home() {
                   </button>
                 )
               })}
-              <button onClick={() => { pindahMenu('toko'); setShowToko(false) }} style={{ width: '100%', padding: '10px 8px', borderRadius: 8, border: 'none', background: '#f3f4f6', fontWeight: 'bold', cursor: 'pointer', marginTop: 6 }}>⚙️ Kelola Toko</button>
+              {!isReadOnly && <button onClick={() => { pindahMenu('toko'); setShowToko(false) }} style={{ width: '100%', padding: '10px 8px', borderRadius: 8, border: 'none', background: '#f3f4f6', fontWeight: 'bold', cursor: 'pointer', marginTop: 6 }}>⚙️ Kelola Toko</button>}
             </div>
           )}
           <button onClick={() => { setShowCalendar(true); setShowCalc(false); setShowProfile(false); setShowToko(false) }} title="Kalender" style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer' }}>📅</button>
@@ -461,11 +449,7 @@ export default function Home() {
               <TampilLogoEdit size={64} />
               <div style={{ fontWeight: 'bold', textTransform: 'uppercase', marginTop: 4 }}>{user?.nama || user?.username || user?.name || user?.email || 'ADMIN'}</div>
               <div style={{ fontSize: 12, color: '#888' }}>{user?.email || ''}</div>
-            </div>
-            <div style={{ background: '#fff3cd', border: '1px solid #ffe69c', borderRadius: 8, padding: 10, fontSize: 11, wordBreak: 'break-word', marginTop: 8, textAlign: 'left' }}>
-              <b>DEBUG AKSES (foto ini ya, Boss):</b><br />{debugAkses}<br /><br />
-              <b>allowed_tokos di HP:</b> {JSON.stringify(user?.allowed_tokos || [])}<br />
-              <b>tokosTerlihat:</b> {tokosTerlihat.length} toko
+              {isReadOnly && <div style={{ display: 'inline-block', marginTop: 6, background: '#fef9c3', color: '#854d0e', fontSize: 11, fontWeight: 'bold', padding: '4px 10px', borderRadius: 20 }}>👁️ MODE LIHAT AJA</div>}
             </div>
             <b style={{ fontSize: 13 }}>Tampilan Login</b>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 8 }}>Logo Gambar (upload)</label>
@@ -487,7 +471,7 @@ export default function Home() {
               <div style={{ fontSize: 12, color: '#666' }}>{editKet}</div>
               <div style={{ fontSize: 11, color: '#888' }}>↑ Preview di layar login</div>
             </div>
-            <button onClick={simpanBranding} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: 10 }}>Simpan Tampilan Login</button>
+            {!isReadOnly && <button onClick={simpanBranding} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: 10 }}>Simpan Tampilan Login</button>}
             <button onClick={logout} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', cursor: 'pointer', marginTop: 8 }}>🚪 Logout</button>
           </div>
         </div>
@@ -567,7 +551,7 @@ export default function Home() {
               <button onClick={() => pindahMenu('akun')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'akun' ? '#2563eb' : '#f3f4f6', color: menu === 'akun' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏦 Akun</button>
               <button onClick={() => pindahMenu('kategori')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kategori' ? '#2563eb' : '#f3f4f6', color: menu === 'kategori' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📂 Kategori</button>
               <button onClick={() => pindahMenu('laporan')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'laporan' ? '#2563eb' : '#f3f4f6', color: menu === 'laporan' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📊 Laporan</button>
-              <button onClick={() => pindahMenu('toko')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'toko' ? '#2563eb' : '#f3f4f6', color: menu === 'toko' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏪 Toko</button>
+              {!isReadOnly && <button onClick={() => pindahMenu('toko')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'toko' ? '#2563eb' : '#f3f4f6', color: menu === 'toko' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏪 Toko</button>}
               {isAdmin && <button onClick={() => pindahMenu('kelolauser')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kelolauser' ? '#2563eb' : '#f3f4f6', color: menu === 'kelolauser' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>👥 User</button>}
               <button onClick={logout} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer', marginTop: 16 }}>🚪 Logout</button>
             </div>
@@ -575,13 +559,13 @@ export default function Home() {
         </div>
       )}
 
-      {menu === 'dashboard' && <Dashboard key={dashboardKey} user={user} tokoId={tokoId} toko={toko} onMenu={pindahMenu} />}
-      {menu === 'transaksi' && <Transaksi user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'memo' && <Memo user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} />}
+      {menu === 'dashboard' && <Dashboard key={dashboardKey} user={user} tokoId={tokoId} toko={toko} onMenu={pindahMenu} readOnly={isReadOnly} />}
+      {menu === 'transaksi' && <Transaksi user={user} tokoId={tokoId} toko={toko} readOnly={isReadOnly} />}
+      {menu === 'memo' && <Memo user={user} tokoId={tokoId} toko={toko} readOnly={isReadOnly} />}
+      {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} readOnly={isReadOnly} />}
+      {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} readOnly={isReadOnly} />}
       {menu === 'laporan' && <LaporanInline user={user} tokoId={tokoId} toko={toko} />}
-      {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} onTokoChanged={loadTokos} />}
+      {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} onTokoChanged={loadTokos} readOnly={isReadOnly} />}
       {menu === 'kelolauser' && isAdmin && <KelolaUser user={user} tokoId={tokoId} toko={toko} />}
 
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: '#fff', borderTop: '1px solid #eee', zIndex: 50 }}>
