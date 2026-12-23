@@ -164,19 +164,26 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const teksBatas = tanpaBatas ? '∞ (Tanpa Batas)' : `${Number(limitRaw)} MB`
   const pemakaianMB = (pemakaianBytes / (1024 * 1024)).toFixed(1)
 
-  // ===== PERINGATAN BACK HP — MODAL SENDIRI, SELALU MUNCUL =====
-  // Begitu Dashboard kebuka, kunci 1 history. Back pertama SELALU munculin modal, tidak langsung keluar.
+  // ===== PERINGATAN BACK HP — SELALU AKTIF, TERMASUK SETELAH REFRESH =====
   useEffect(() => {
-    window.history.pushState({ blokBack: true }, '', window.location.href)
+    function kunciBack() { window.history.pushState({ blokBack: true }, '', window.location.href) }
+    kunciBack()
+    const t = setTimeout(kunciBack, 300)
+    window.addEventListener('load', kunciBack)
+    window.addEventListener('focus', kunciBack)
     function tahanBack() {
       if (mauKeluarBeneran) return
       setShowPeringatanBack(true)
       window.history.pushState({ blokBack: true }, '', window.location.href)
     }
     window.addEventListener('popstate', tahanBack)
-    return () => window.removeEventListener('popstate', tahanBack)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('load', kunciBack)
+      window.removeEventListener('focus', kunciBack)
+      window.removeEventListener('popstate', tahanBack)
+    }
   }, [mauKeluarBeneran])
-  // Refresh / tutup tab
   useEffect(() => {
     function tanyaKeluar(e) { e.preventDefault(); e.returnValue = ''; return '' }
     window.addEventListener('beforeunload', tanyaKeluar)
@@ -736,11 +743,11 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <div style={{ background: '#fff', borderRadius: 14, padding: 20, maxWidth: 360, width: '100%', textAlign: 'center' }}>
         <div style={{ fontSize: 36 }}>⚠️</div>
-        <b style={{ fontSize: 17, display: 'block', marginTop: 6 }}>Yakin mau keluar?</b>
-        <div style={{ fontSize: 14, color: '#555', marginTop: 6, lineHeight: 1.5 }}>Isian yang belum disimpan akan hilang.<br />Ke-tekan Back HP tidak langsung keluar lagi.</div>
+        <b style={{ fontSize: 17, display: 'block', marginTop: 6 }}>Apakah Anda yakin ingin keluar?</b>
+        <div style={{ fontSize: 14, color: '#555', marginTop: 6, lineHeight: 1.5 }}>Data yang belum disimpan akan hilang.</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <button onClick={batalKeluar} style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Batal — Tetap di sini</button>
-          <button onClick={yakinKeluar} style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: '#fee2e2', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Ya, Keluar</button>
+          <button onClick={batalKeluar} style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+          <button onClick={yakinKeluar} style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: '#fee2e2', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Keluar</button>
         </div>
       </div>
     </div>
