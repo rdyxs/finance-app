@@ -64,6 +64,13 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
   const [editUserPass, setEditUserPass] = useState('')
   const [savingUserId, setSavingUserId] = useState(null)
 
+  // BARU: Hapus Transaksi Sebelum Tanggal - sama seperti KelolaUser
+  const [hapusTokoId, setHapusTokoId] = useState('')
+  const [hapusSebelumTanggal, setHapusSebelumTanggal] = useState('')
+  const [jumlahSebelumTanggal, setJumlahSebelumTanggal] = useState(null)
+  const [lagiHitungSebelum, setLagiHitungSebelum] = useState(false)
+  const [lagiHapusLama, setLagiHapusLama] = useState(false)
+
   function isAdminUser(u) {
     if (!u) return false
     return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
@@ -76,6 +83,17 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
   const dapatEditToko = isAdmin || menuTokoPerms.includes('edit')
   const dapatTambahToko = isAdmin
   const dapatHapusToko = isAdmin
+
+  // BARU: Hak hapus transaksi - Admin atau punya Hapus di menu Transaksi
+  const menuTransaksiPerms = normalizeMenus(user?.allowed_menus)['transaksi'] || []
+  const dapatHapusTransaksi = isAdmin || menuTransaksiPerms.includes('delete')
+
+  function confirmHapus3x(judul) {
+    if (!confirm(`Peringatan 1 dari 3\n\n${judul}\n\nLanjut?`)) return false
+    if (!confirm(`Peringatan 2 dari 3\n\n${judul}\nData yang dihapus TIDAK BISA dikembalikan kalau belum di-backup.\n\nYakin tetap lanjut?`)) return false
+    if (!confirm(`Peringatan Terakhir (3 dari 3)\n\n${judul}\n\nHapus sekarang?`)) return false
+    return true
+  }
 
   function isSaya(u) { return u && String(u.id) === String(user?.id) }
 
@@ -107,7 +125,6 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
   }
   const usersBukanAdmin = allUsers.filter(u => !isAdminUser(u))
 
-  // REVISI: User yang dapat mengakses toko ini juga dapat mengubah Nama, Kata Sandi (sendiri & user lain), dan Hapus user di toko itu
   function punyaAksesTokoYangSama(u) {
     if (!u || !editId) return false
     const arr = u.allowed_tokos || []
@@ -118,14 +135,12 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
     if (!u) return false
     if (isAdminUser(u)) return false
     if (isAdmin) return true
-    // User biasa: hanya user yang memiliki akses ke toko yang sedang dibuka
     return punyaAksesTokoYangSama(u)
   }
   function bolehHapusUser(u) {
     if (!u) return false
     if (isAdminUser(u)) return false
     if (isAdmin) return true
-    // User biasa: dapat menghapus user lain di toko yang sama, tetapi tidak dapat menghapus dirinya sendiri
     if (isSaya(u)) return false
     return punyaAksesTokoYangSama(u)
   }
@@ -151,6 +166,49 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
     setLoading(false)
   }
   useEffect(() => { load() }, [user?.id])
+
+  // BARU: Default toko hapus = toko yang sedang dipilih, kalau tidak ada pakai toko pertama
+  useEffect(() => {
+    if (!hapusTokoId && list.length > 0) {
+      if (tokoId && list.find(t => String(t.id) === String(tokoId))) setHapusTokoId(String(tokoId))
+      else setHapusTokoId(String(list[0].id))
+    }
+  }, [list, tokoId])
+
+  // BARU: Hitung berapa transaksi sebelum tanggal - untuk preview, sesuai toko yang dipilih
+  async function hitungSebelumTanggal() {
+    if (!hapusTokoId || !hapusSebelumTanggal) { setJumlahSebelumTanggal(null); return }
+    if (!bolehLihatToko(hapusTokoId)) { alert('Anda tidak memiliki akses ke toko tersebut.'); setJumlahSebelumTanggal(null); return }
+    setLagiHitungSebelum(true)
+    let res = await supabase.from('transaksis').select('id').eq('toko_id', hapusTokoId).lt('tanggal', hapusSebelumTanggal)
+    if (res.error) res = await supabase.from('transaksi').select('id').eq('toko_id', hapusTokoId).lt('tanggal', hapusSebelumTanggal)
+    setLagiHitungSebelum(false)
+    if (res.error) return alert('Gagal hitung: ' + res.error.message)
+    setJumlahSebelumTanggal(res.data?.length || 0)
+  }
+  useEffect(() => { if (hapusTokoId && hapusSebelumTanggal && dapatHapusTransaksi) hitungSebelumTanggal() }, [hapusTokoId, hapusSebelumTanggal])
+
+  // BARU: Hapus transaksi sebelum tanggal - hanya transaksi, tidak hapus yang lain
+  async function hapusSebelumTanggalFn() {
+    if (!dapatHapusTransaksi) return alert('Anda tidak memiliki hak akses Hapus untuk Transaksi.')
+    if (!hapusTokoId) return alert('Pilih toko dulu.')
+    if (!bolehLihatToko(hapusTokoId)) return alert('Anda tidak memiliki akses ke toko tersebut.')
+    if (!hapusSebelumTanggal) return alert('Pilih tanggal dulu.')
+    if (jumlahSebelumTanggal == null) await hitungSebelumTanggal()
+    const jumlah = jumlahSebelumTanggal ?? 0
+    if (jumlah === 0) return alert('Tidak ada transaksi sebelum ' + hapusSebelumTanggal + ' di toko ini.')
+    const tokoTampil = list.find(t => String(t.id) === String(hapusTokoId))
+    if (!confirmHapus3x(`${jumlah} transaksi sebelum ${hapusSebelumTanggal} di ${labelToko(tokoTampil || { id: hapusTokoId })} akan dihapus.\n\nHANYA data transaksi yang dihapus.\nMemo, Akun, Kategori, Toko TIDAK dihapus.\nTransaksi sesudah tanggal itu AMAN.`)) return
+    setLagiHapusLama(true)
+    let res = await supabase.from('transaksis').delete().eq('toko_id', hapusTokoId).lt('tanggal', hapusSebelumTanggal)
+    if (res.error) res = await supabase.from('transaksi').delete().eq('toko_id', hapusTokoId).lt('tanggal', hapusSebelumTanggal)
+    setLagiHapusLama(false)
+    if (res.error) return alert('Gagal menghapus: ' + res.error.message)
+    alert(`${jumlah} transaksi sebelum ${hapusSebelumTanggal} di ${labelToko(tokoTampil || { id: hapusTokoId })} berhasil dihapus.\nHanya transaksi yang dihapus. Saldo Akun tetap.`)
+    setJumlahSebelumTanggal(0)
+    setHapusSebelumTanggal('')
+    if (onTokoChanged) onTokoChanged()
+  }
 
   function toggleUser(userId, checked, isEdit) {
     if (!isAdmin) return
@@ -390,7 +448,6 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
   }
   const tokoEdit = list.find(t => String(t.id) === String(editId))
   const dapatSimpanForm = editId ? dapatEditToko : dapatTambahToko
-  // Daftar user yang ditampilkan di form: Admin = semua user, User biasa = hanya user yang memiliki akses ke toko ini
   const daftarUserForm = editId ? (isAdmin ? usersBukanAdmin : usersUntukToko(editId)) : usersBukanAdmin
 
   return (
@@ -405,7 +462,6 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
           <b style={{ fontSize: 14 }}>{editId ? (isAdmin ? `Edit Toko - ${labelToko(tokoEdit || { id: editId, nama: editNama })}` : 'Edit Nama Toko Saya') : 'Tambah Toko'}</b>
           {!dapatEditToko && editId && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 6 }}>Anda hanya dapat melihat toko ini. Anda tidak memiliki hak akses Edit.</div>}
 
-          {/* REVISI: Kode Toko besar + tebal, tanpa keterangan di sebelahnya */}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 12 }}>Nama Toko</label>
           {editId && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
@@ -415,9 +471,7 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
           )}
           <input value={editId ? editNama : nama} onChange={e => editId ? setEditNama(kapital(e.target.value)) : setNama(kapital(e.target.value))} placeholder="NAMA TOKO" disabled={editId ? !dapatEditToko : !dapatTambahToko} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', textTransform: 'uppercase', background: (editId ? !dapatEditToko : !dapatTambahToko) ? '#f3f4f6' : '#fff' }} />
           {!editId && <div style={{ fontSize: 12, color: '#888' }}>Kode toko dibuat otomatis: toko baru akan mendapatkan nomor berikutnya. Hanya Admin yang dapat menambah toko.</div>}
-          {/* Keterangan "Anda hanya dapat mengubah..." DIHAPUS */}
 
-          {/* REVISI: Daftar user yang memiliki akses ke toko ini - untuk Admin DAN user biasa */}
           {editId && (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
@@ -517,8 +571,6 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
             </>
           )}
 
-          {/* Baris "Kata Sandi Saya" DIHAPUS - sudah terwakili di Daftar User di atas */}
-
           {!showUserBaru && (
             <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
               {dapatSimpanForm && <button onClick={editId ? simpanEdit : simpanTambah} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Simpan</button>}
@@ -571,6 +623,31 @@ export default function KelolaToko({ user, tokoId, toko, onPilihToko, onTokoChan
         })}
         {list.length === 0 && <div style={{ textAlign: 'center', color: '#888', fontSize: 13 }}>Belum ada toko yang dapat Anda akses.</div>}
       </div>
+
+      {/* BARU: Hapus Transaksi Sebelum Tanggal - sama seperti KelolaUser */}
+      {dapatHapusTransaksi && (
+        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: 14, marginTop: 16 }}>
+          <b style={{ fontSize: 14, color: '#991b1b' }}>🗑 Hapus Transaksi Sebelum Tanggal</b>
+          <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>Hanya hapus data transaksi saja. Memo, Akun, Kategori, Toko TIDAK dihapus. Saldo Akun tetap. Hanya toko yang Anda punya akses.</div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <select value={hapusTokoId} onChange={e => setHapusTokoId(e.target.value)} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
+              {list.map(t => <option key={t.id} value={t.id}>{labelToko(t)}</option>)}
+            </select>
+            <input type="date" value={hapusSebelumTanggal} onChange={e => setHapusSebelumTanggal(e.target.value)} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} />
+          </div>
+
+          {hapusSebelumTanggal && (
+            <div style={{ background: '#fff', border: '1px solid #fecaca', borderRadius: 8, marginTop: 10, padding: '10px', textAlign: 'center', fontSize: 13, fontWeight: 'bold', color: jumlahSebelumTanggal === 0 ? '#16a34a' : '#991b1b' }}>
+              {lagiHitungSebelum ? 'Menghitung...' : jumlahSebelumTanggal == null ? 'Menghitung...' : jumlahSebelumTanggal === 0 ? `Tidak ada transaksi sebelum ${hapusSebelumTanggal} di toko ini.` : `${jumlahSebelumTanggal} transaksi sebelum ${hapusSebelumTanggal} akan dihapus.`}
+            </div>
+          )}
+
+          <button onClick={hapusSebelumTanggalFn} disabled={lagiHapusLama || !hapusSebelumTanggal || !jumlahSebelumTanggal} style={{ width: '100%', padding: 12, borderRadius: 8, border: 'none', background: lagiHapusLama ? '#fca5a5' : '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginTop: 10, opacity: (!hapusSebelumTanggal || !jumlahSebelumTanggal) ? 0.5 : 1 }}>{lagiHapusLama ? 'Menghapus...' : 'Hapus Sebelum Tanggal'}</button>
+        </div>
+      )}
+      {!dapatHapusTransaksi && (
+        <div style={{ background: '#f3f4f6', borderRadius: 10, padding: 12, marginTop: 16, fontSize: 12, color: '#888', textAlign: 'center' }}>Anda tidak memiliki hak akses Hapus untuk Transaksi, jadi menu Hapus Transaksi Sebelum Tanggal tidak tampil. Hak akses diatur di Kelola Pengguna.</div>
+      )}
     </div>
   )
 }
