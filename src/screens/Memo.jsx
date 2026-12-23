@@ -24,12 +24,17 @@ function formatKetik(str) {
   if (parts.length > 1) return grouped + ',' + parts[1].replace(/[^0-9]/g, '').slice(0, 2)
   return grouped
 }
+// BARU: baca format BARU (Tanggal | Barang | Nominal) + LAMA (Barang | Nominal | Tanggal)
 function parseIsiKeItems(raw) {
   const lines = String(raw || '').split('\n').map(s => s.trim()).filter(Boolean)
   if (lines.length === 0) return [{ nama: '', nominal: '', tanggal: '' }]
   return lines.map(line => {
     if (line.includes('|')) {
       const parts = line.split('|').map(p => (p || '').trim())
+      if (/^\d{4}-\d{2}-\d{2}$/.test(parts[0] || '')) {
+        const n = parseNominal(parts[2] || '')
+        return { tanggal: parts[0], nama: (parts[1] || '').trim(), nominal: n ? n.toLocaleString('id-ID') : '' }
+      }
       const n = parseNominal(parts[1] || '')
       const tglRaw = (parts[2] || '').trim()
       const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(tglRaw) ? tglRaw : ''
@@ -41,14 +46,9 @@ function parseIsiKeItems(raw) {
   })
 }
 function pecahLine(line) {
-  if (line.includes('|')) {
-    const parts = line.split('|').map(p => (p || '').trim())
-    const n = parseNominal(parts[1] || '')
-    const tglRaw = (parts[2] || '').trim()
-    const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(tglRaw) ? tglRaw : ''
-    return { nama: (parts[0] || '').trim(), nominal: n > 0 ? `${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '', tanggal }
-  }
-  return { nama: line, nominal: '', tanggal: '' }
+  const p = parseIsiKeItems(line)[0] || { nama: '', nominal: '', tanggal: '' }
+  const n = parseNominal(p.nominal)
+  return { nama: p.nama, nominal: n > 0 ? `${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '', tanggal: p.tanggal }
 }
 function isiList(m) {
   const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
@@ -75,12 +75,13 @@ function sisaHari(m) {
   const d = new Date(due + 'T00:00:00')
   return Math.round((d.getTime() - today.getTime()) / 86400000)
 }
+// BARU: simpan sebagai Tanggal | Barang | Nominal
 function itemKeTeks(it) {
   const nama = (it.nama || '').trim()
   const nom = parseNominal(it.nominal)
   const tgl = (it.tanggal || '').trim()
   if (!nama) return ''
-  if (tgl) return nom > 0 ? `${nama} | ${nom.toLocaleString('id-ID')} | ${tgl}` : `${nama} |  | ${tgl}`
+  if (tgl) return nom > 0 ? `${tgl} | ${nama} | ${nom.toLocaleString('id-ID')}` : `${tgl} | ${nama} | `
   return nom > 0 ? `${nama} | ${nom.toLocaleString('id-ID')}` : nama
 }
 
@@ -116,31 +117,17 @@ export default function Memo({ user, tokoId, toko }) {
   function fmt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
   const editTotal = editItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
   const tambahTotal = tambahItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
-  const namaToko = toko?.nama || toko?.nama_toko || toko?.name || '-'
-  const namaTokoKapital = kapital(namaToko)
-  const kodeTampil = tokoKode ? String(tokoKode).padStart(3, '0') : (toko ? kodeTokoOf(toko) : (tokoIdNum ? String(tokoIdNum).padStart(3, '0') : '---'))
-
-  useEffect(() => {
-    if (toko?.kode_toko) { setTokoKode(toko.kode_toko); return }
-    if (!tokoIdNum) { setTokoKode(null); return }
-    async function ambilKode() {
-      const { data } = await supabase.from('tokos').select('kode_toko').eq('id', tokoIdNum).maybeSingle()
-      if (data?.kode_toko) setTokoKode(data.kode_toko)
-      else setTokoKode(null)
-    }
-    ambilKode()
-  }, [tokoIdNum, toko?.kode_toko])
-
-  useEffect(() => { load() }, [tokoId, user?.id])
 
   async function load() {
-    if (!tokoIdNum || !bolehAksesToko) { setMemos([]); setSelectedMemo(null); setLoading(false); return }
+    if (!tokoIdNum) { setMemos([]); setLoading(false); return }
     setLoading(true)
-    const { data: listMemo, error: eMemo } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('urutan', { ascending: true }).order('created_at', { ascending: false })
-    if (!eMemo) setMemos(listMemo || [])
-    else { console.log('memo error', eMemo); setMemos([]) }
+    if (toko?.kode_toko) setTokoKode(toko.kode_toko)
+    const { data, error } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('urutan', { ascending: true }).order('created_at', { ascending: false })
+    if (!error) setMemos(data || [])
+    else { console.log('memo error', error); setMemos([]) }
     setLoading(false)
   }
+  useEffect(() => { load() }, [tokoId])
 
   async function simpanUrutan(arr) {
     if (!bolehAksesToko) return
@@ -211,7 +198,6 @@ export default function Memo({ user, tokoId, toko }) {
     setShowTambahMemo(false); setTambahJudul(''); setTambahItems([{ nama: '', nominal: '', tanggal: '' }]); setTambahDue(''); setTambahIngatkan(false); setTambahIngatkanHari(3)
     load()
   }
-
   function bukaEditMemo(m) {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (!memoMilikTokoIni(m)) return alert('Memo ini bukan punya toko ini')
@@ -256,33 +242,32 @@ export default function Memo({ user, tokoId, toko }) {
     return (
       <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
         <b style={{ fontSize: 15 }}>Kamu tidak punya akses ke toko ini</b>
-        <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Pilih toko yang dikelola kamu di menu 🏪 Toko.</div>
+        <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Silakan pilih toko lain atau hubungi Admin.</div>
       </div>
     )
   }
 
   return (
-    <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <span style={{ fontSize: 20, fontWeight: '900', color: '#2563eb', letterSpacing: 2, lineHeight: 1, border: '2px solid #2563eb', borderRadius: 8, padding: '4px 10px', background: '#eef2ff' }}>{kodeTampil}</span>
-        <span style={{ fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase' }}>{namaTokoKapital}</span>
-        <span style={{ fontSize: 12, color: '#888' }}>Kode Toko</span>
-        <button onClick={bukaTambahMemo} style={{ marginLeft: 'auto', padding: '10px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>+ Memo</button>
+    <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', paddingBottom: 80 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div>
+          <b style={{ fontSize: 16 }}>📝 Memo</b>
+          <div style={{ fontSize: 12, color: '#888' }}>{toko ? `${kodeTokoOf(toko)} - ${kapital(toko.nama)}` : ''}</div>
+        </div>
+        <button onClick={bukaTambahMemo} style={{ padding: '8px 12px', borderRadius: 999, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer', fontSize: 12 }}>+ Memo</button>
       </div>
-      <b style={{ fontSize: 15 }}>Daftar Memo - {kodeTampil} - {namaTokoKapital}</b>
+      <div style={{ fontSize: 11, color: '#888' }}>Klik kartu untuk pilih / edit, drag untuk pindah urutan, tekan-tahan untuk jadikan pertama. Kartu biru = sedang dipilih.</div>
 
+      {/* FORM TAMBAH MEMO - BARU: urutan Tanggal - Barang - Nominal, bisa digeser */}
       {showTambahMemo && (
-        <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, marginTop: 12, border: '2px solid #2563eb' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <b style={{ fontSize: 15, color: '#2563eb' }}>Tambah Memo</b>
-            <button onClick={() => setShowTambahMemo(false)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕ Tutup</button>
-          </div>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
-          <input autoFocus value={tambahJudul} onChange={e => setTambahJudul(e.target.value)} placeholder="Judul memo baru" style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Tanggal Jatuh Tempo</label>
-          <input type="date" value={tambahDue} onChange={e => setTambahDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 'bold', cursor: 'pointer', marginBottom: 4 }}>
-            <input type="checkbox" checked={tambahIngatkan} onChange={e => setTambahIngatkan(e.target.checked)} style={{ width: 18, height: 18 }} /> Diingatkan sebelum jatuh tempo
+        <div style={{ background: '#fff', padding: 14, borderRadius: 10, border: '2px solid #2563eb', marginBottom: 12, marginTop: 12 }}>
+          <b>Tambah Memo</b>
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
+          <input value={tambahJudul} onChange={e => setTambahJudul(e.target.value.toUpperCase())} placeholder="CTH: SHOPPING" autoFocus style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box' }} />
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 6 }}>Tanggal Jatuh Tempo</label>
+          <input type="date" value={tambahDue} onChange={e => setTambahDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box' }} />
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 'bold', marginTop: 6 }}>
+            <input type="checkbox" checked={tambahIngatkan} onChange={e => setTambahIngatkan(e.target.checked)} /> Ingatkan
           </label>
           {tambahIngatkan && (
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
@@ -292,17 +277,22 @@ export default function Memo({ user, tokoId, toko }) {
             </div>
           )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya (boleh kosong, hanya judul saja juga bisa disimpan)</label>
-          <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
-            <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 130 }}>Tanggal</div><div style={{ width: 32 }}></div>
-          </div>
-          {tambahItems.map((it, idx) => (
-            <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-              <input value={it.nama} onChange={e => ubahTambahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
-              <input value={it.nominal} onChange={e => ubahTambahItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
-              <input type="date" value={it.tanggal || ''} onChange={e => ubahTambahItem(idx, 'tanggal', e.target.value)} style={{ width: 130, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
-              <button onClick={() => { if (tambahItems.length <= 1) { setTambahItems([{ nama: '', nominal: '', tanggal: '' }]); return } setTambahItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+          <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>Geser ke kanan untuk lihat Nominal ▶</div>
+          <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 4 }}>
+            <div style={{ minWidth: 520 }}>
+              <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
+                <div style={{ width: 130, flexShrink: 0 }}>Tanggal</div><div style={{ flex: 1, minWidth: 160 }}>Barang</div><div style={{ width: 110, flexShrink: 0 }}>Nominal</div><div style={{ width: 32, flexShrink: 0 }}></div>
+              </div>
+              {tambahItems.map((it, idx) => (
+                <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <input type="date" value={it.tanggal || ''} onChange={e => ubahTambahItem(idx, 'tanggal', e.target.value)} style={{ width: 130, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
+                  <input value={it.nama} onChange={e => ubahTambahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, minWidth: 160, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
+                  <input value={it.nominal} onChange={e => ubahTambahItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+                  <button onClick={() => { if (tambahItems.length <= 1) { setTambahItems([{ nama: '', nominal: '', tanggal: '' }]); return } setTambahItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, flexShrink: 0, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
           <button onClick={() => setTambahItems(prev => [...prev, { nama: '', nominal: '', tanggal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
           <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
             <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>{fmt(tambahTotal)}</b>
@@ -314,18 +304,16 @@ export default function Memo({ user, tokoId, toko }) {
         </div>
       )}
 
+      {/* FORM EDIT MEMO - BARU: urutan Tanggal - Barang - Nominal */}
       {selectedMemo && (
-        <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <b style={{ fontSize: 15, color: '#2563eb' }}>Edit Memo</b>
-            <button onClick={() => setSelectedMemo(null)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕ Tutup</button>
-          </div>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
-          <input value={editJudul} onChange={e => setEditJudul(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold' }}>Tanggal Jatuh Tempo</label>
-          <input type="date" value={editDue} onChange={e => setEditDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '6px 0', boxSizing: 'border-box', fontSize: 14 }} />
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 'bold', cursor: 'pointer', marginBottom: 4 }}>
-            <input type="checkbox" checked={editIngatkan} onChange={e => setEditIngatkan(e.target.checked)} style={{ width: 18, height: 18 }} /> Diingatkan sebelum jatuh tempo
+        <div style={{ background: '#fff', padding: 14, borderRadius: 10, border: '2px solid #2563eb', marginBottom: 12, marginTop: 12 }}>
+          <b>Edit Memo</b>
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 10 }}>Judul Memo</label>
+          <input value={editJudul} onChange={e => setEditJudul(e.target.value.toUpperCase())} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box' }} />
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 'bold', marginTop: 6 }}>Tanggal Jatuh Tempo</label>
+          <input type="date" value={editDue} onChange={e => setEditDue(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #ddd', margin: '4px 0', boxSizing: 'border-box' }} />
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 'bold', marginTop: 6 }}>
+            <input type="checkbox" checked={editIngatkan} onChange={e => setEditIngatkan(e.target.checked)} /> Ingatkan
           </label>
           {editIngatkan && (
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: '#fef9c3', padding: '8px 10px', borderRadius: 8, marginBottom: 8 }}>
@@ -335,17 +323,22 @@ export default function Memo({ user, tokoId, toko }) {
             </div>
           )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya (boleh kosong, hanya judul saja juga bisa disimpan)</label>
-          <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
-            <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 130 }}>Tanggal</div><div style={{ width: 32 }}></div>
-          </div>
-          {editItems.map((it, idx) => (
-            <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-              <input value={it.nama} onChange={e => ubahEditItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1}`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
-              <input value={it.nominal} onChange={e => ubahEditItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
-              <input type="date" value={it.tanggal || ''} onChange={e => ubahEditItem(idx, 'tanggal', e.target.value)} style={{ width: 130, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
-              <button onClick={() => { if (editItems.length <= 1) { setEditItems([{ nama: '', nominal: '', tanggal: '' }]); return } setEditItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+          <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>Geser ke kanan untuk lihat Nominal ▶</div>
+          <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 4 }}>
+            <div style={{ minWidth: 520 }}>
+              <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
+                <div style={{ width: 130, flexShrink: 0 }}>Tanggal</div><div style={{ flex: 1, minWidth: 160 }}>Barang</div><div style={{ width: 110, flexShrink: 0 }}>Nominal</div><div style={{ width: 32, flexShrink: 0 }}></div>
+              </div>
+              {editItems.map((it, idx) => (
+                <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <input type="date" value={it.tanggal || ''} onChange={e => ubahEditItem(idx, 'tanggal', e.target.value)} style={{ width: 130, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
+                  <input value={it.nama} onChange={e => ubahEditItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1}`} style={{ flex: 1, minWidth: 160, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
+                  <input value={it.nominal} onChange={e => ubahEditItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+                  <button onClick={() => { if (editItems.length <= 1) { setEditItems([{ nama: '', nominal: '', tanggal: '' }]); return } setEditItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, flexShrink: 0, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
           <button onClick={() => setEditItems(prev => [...prev, { nama: '', nominal: '', tanggal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
           <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
             <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>{fmt(editTotal)}</b>
@@ -381,16 +374,21 @@ export default function Memo({ user, tokoId, toko }) {
               style={{ background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), border: isOver ? '2px dashed #2563eb' : '1px solid #000', borderRadius: 8, padding: '12px 14px', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y' }}>
               <div onClick={() => bukaEditMemo(m)}>
                 <div style={{ fontWeight: 'bold', fontSize: 16, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{m.judul || m.title || m.nama || '-'}</div>
-                {lines.map((line, idx) => {
-                  const p = pecahLine(line)
-                  return (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, lineHeight: 1.5, color: '#111', fontWeight: '600' }}>
-                      <span style={{ flex: 1, minWidth: 0 }}>• {p.nama}</span>
-                      {p.tanggal && <span style={{ fontSize: 13, color: '#2563eb', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtTgl(p.tanggal)}</span>}
-                      {p.nominal && <span style={{ minWidth: 110, textAlign: 'right', whiteSpace: 'nowrap' }}>{p.nominal}</span>}
-                    </div>
-                  )
-                })}
+                {/* BARU: Tanggal - Barang - Nominal, bisa digeser ke kanan */}
+                <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 2 }}>
+                  <div style={{ minWidth: 460 }}>
+                    {lines.map((line, idx) => {
+                      const p = pecahLine(line)
+                      return (
+                        <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, lineHeight: 1.5, color: '#111', fontWeight: '600' }}>
+                          {p.tanggal && <span style={{ width: 88, flexShrink: 0, fontSize: 13, color: '#2563eb', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtTgl(p.tanggal)}</span>}
+                          <span style={{ flex: 1, minWidth: 160 }}>• {p.nama}</span>
+                          {p.nominal && <span style={{ width: 110, flexShrink: 0, textAlign: 'right', whiteSpace: 'nowrap' }}>{p.nominal}</span>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
                 {adaNominal && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, fontWeight: 'bold', marginTop: 4, borderTop: '1px dashed #ccc', paddingTop: 4 }}>
                     <span style={{ flex: 1 }}>Total:</span>
