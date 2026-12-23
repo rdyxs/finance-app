@@ -24,6 +24,9 @@ function formatKetik(str) {
   if (parts.length > 1) return grouped + ',' + parts[1].replace(/[^0-9]/g, '').slice(0, 2)
   return grouped
 }
+function fmt(n) { return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID') }
+function fmtTgl(s) { if (!s) return '-'; return new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
+function fmtTglJam(s) { if (!s) return '-'; const d = new Date(s); if (isNaN(d)) return '-'; return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
 function parseIsiKeItems(raw) {
   const lines = String(raw || '').split('\n').map(s => s.trim()).filter(Boolean)
   if (lines.length === 0) return [{ nama: '', nominal: '', tanggal: '' }]
@@ -54,7 +57,6 @@ function isiList(m) {
   const raw = m.keterangan || m.isi || m.deskripsi || m.content || ''
   return String(raw).split('\n').map(s => s.trim()).filter(Boolean)
 }
-function fmtTgl(s) { if (!s) return '-'; return new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
 function isMerah(m) {
   const due = m.jatuh_tempo || m.tanggal_jatuh_tempo || m.due_date
   if (!due) return false
@@ -75,11 +77,6 @@ function sisaHari(m) {
   const d = new Date(due + 'T00:00:00')
   return Math.round((d.getTime() - today.getTime()) / 86400000)
 }
-function errorKolomTidakAda(error) {
-  if (!error) return false
-  const m = String(error.message || error || '').toLowerCase()
-  return m.includes('could not find') && m.includes('column')
-}
 function itemKeTeks(it) {
   const nama = (it.nama || '').trim()
   const nom = parseNominal(it.nominal)
@@ -87,6 +84,12 @@ function itemKeTeks(it) {
   if (!nama) return ''
   if (tgl) return nom > 0 ? `${nama} | ${nom.toLocaleString('id-ID')} | ${tgl}` : `${nama} |  | ${tgl}`
   return nom > 0 ? `${nama} | ${nom.toLocaleString('id-ID')}` : nama
+}
+function nilai(m) { return Number(m.jumlah ?? m.nominal ?? m.amount ?? 0) || 0 }
+function errorKolomTidakAda(error) {
+  if (!error) return false
+  const m = String(error.message || error || '').toLowerCase()
+  return m.includes('could not find') && m.includes('column')
 }
 
 export default function Dashboard({ user, tokoId, toko, onMenu }) {
@@ -118,55 +121,46 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [dragId, setDragId] = useState(null)
   const [dragOverId, setDragOverId] = useState(null)
   const [pressTimer, setPressTimer] = useState(null)
-  const [tokoKode, setTokoKode] = useState(toko?.kode_toko || null)
-
   const [showFormTrx, setShowFormTrx] = useState(false)
-  const [editTrxId, setEditTrxId] = useState(null)
   const [formJenis, setFormJenis] = useState('masuk')
   const [formAkun, setFormAkun] = useState('')
   const [formAkunTujuan, setFormAkunTujuan] = useState('')
   const [formKategori, setFormKategori] = useState('')
   const [formJumlah, setFormJumlah] = useState('')
   const [formKet, setFormKet] = useState('')
-  const [formTanggal, setFormTanggal] = useState('')
+  const [formTanggal, setFormTanggal] = useState(() => new Date().toISOString().slice(0, 10))
+  const [editTrxId, setEditTrxId] = useState(null)
+  const [pemakaianBytes, setPemakaianBytes] = useState(0)
+  const [cetakPilihan, setCetakPilihan] = useState('')
 
+  const tokoIdNum = tokoId ? Number(tokoId) : null
   const hariIni = new Date().toISOString().slice(0, 10)
   const semingguLalu = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10) })()
   const [tglMulai, setTglMulai] = useState(semingguLalu)
   const [tglAkhir, setTglAkhir] = useState(hariIni)
-
-  const tokoIdNum = tokoId ? Number(tokoId) : null
-
+  function fmtAngka(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
   function isAdminUser(u) {
     if (!u) return false
     return String(u.nama || '').toLowerCase() === 'admin' || String(u.email || '').toLowerCase() === 'admin'
   }
   const isAdmin = isAdminUser(user)
-  const bolehAksesToko = isAdmin || (user?.allowed_tokos || []).map(x => String(x)).includes(String(tokoIdNum))
-  function akunMilikTokoIni(akunId) { return akuns.some(a => String(a.id) === String(akunId)) }
-  function memoMilikTokoIni(x) { if (!x) return false; return String(x.toko_id) === String(tokoIdNum) }
-  function transaksiMilikTokoIni(t) { if (!t) return false; if (t.toko_id != null) return String(t.toko_id) === String(tokoIdNum); return akunMilikTokoIni(t.akun_id) }
-
-  function nilai(t) { return Number(t.jumlah ?? t.nominal ?? t.amount ?? 0) || 0 }
-  function isPindah(t) { return String(t.keterangan || '').startsWith('[Pindah Dana]') }
+  const bolehAksesToko = isAdmin ? true : (user?.allowed_tokos || []).map(x => String(x)).includes(String(tokoIdNum))
+  function memoMilikTokoIni(m) { return String(m.toko_id) === String(tokoIdNum) }
+  function akunMilikTokoIni(id) { return akuns.some(a => String(a.id) === String(id)) }
+  function transaksiMilikTokoIni(t) { return String(t.toko_id) === String(tokoIdNum) }
+  function isPindah(t) { return String(t.keterangan || '').includes('[Pindah Dana]') }
+  function namaAkun(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? kapital(a.nama || a.name || '') : '-' }
   const editTotal = editItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
   const tambahTotal = tambahItems.reduce((s, it) => s + parseNominal(it.nominal), 0)
-  const namaUser = user?.nama || user?.username || user?.name || user?.email || '-'
-  const namaToko = toko?.nama || toko?.nama_toko || toko?.name || '-'
-  const namaTokoKapital = kapital(namaToko)
-  const kodeTampil = tokoKode ? String(tokoKode).padStart(3, '0') : (toko ? kodeTokoOf(toko) : (tokoIdNum ? String(tokoIdNum).padStart(3, '0') : '---'))
-  const hariTanggal = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-
-  useEffect(() => {
-    if (toko?.kode_toko) { setTokoKode(toko.kode_toko); return }
-    if (!tokoIdNum) { setTokoKode(null); return }
-    async function ambilKode() {
-      const { data } = await supabase.from('tokos').select('kode_toko').eq('id', tokoIdNum).maybeSingle()
-      if (data?.kode_toko) setTokoKode(data.kode_toko)
-      else setTokoKode(null)
-    }
-    ambilKode()
-  }, [tokoIdNum, toko?.kode_toko])
+  const totalSaldo = akuns.reduce((s, a) => s + (saldoPerAkun[a.id] || 0), 0)
+  const kodeTampil = kodeTokoOf(toko)
+  const namaTokoKapital = kapital(toko?.nama || '')
+  const namaUser = kapital(user?.nama || '')
+  const hariTanggal = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
+  const limitRaw = toko?.batas_mb ?? toko?.limit_mb ?? toko?.kapasitas_mb ?? toko?.batas_pemakaian_mb ?? toko?.max_storage_mb ?? null
+  const tanpaBatas = !limitRaw || Number(limitRaw) <= 0 || toko?.tanpa_batas === true || toko?.unlimited === true
+  const teksBatas = tanpaBatas ? '∞ (Tanpa Batas)' : `${Number(limitRaw)} MB`
+  const pemakaianMB = (pemakaianBytes / (1024 * 1024)).toFixed(1)
 
   function namaAkunForm(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? kapital(a.nama) : '-' }
   function saldoAkunForm(akunId) { if (!akunId) return 0; return Number(saldoPerAkun[akunId]) || 0 }
@@ -175,36 +169,42 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const jumlahInputForm = parseNominal(formJumlah)
   const saldoTidakCukupForm = (formJenis === 'keluar' || formJenis === 'pindah') && formAkun && jumlahInputForm > 0 && jumlahInputForm > saldoAsalForm
   const ketPindahOtomatis = formJenis === 'pindah' && formAkun && formAkunTujuan ? `DARI ${namaAkunForm(formAkun)} KE ${namaAkunForm(formAkunTujuan)}` : ''
-
-  useEffect(() => {
-    if (!tokoIdNum) { setAkuns([]); setSaldoPerAkun({}); setSelectedAkun(null); setMemos([]); setSelectedMemo(null); setShowTambahMemo(false); setLoading(false); return }
-    setSelectedAkun(null); setSelectedMemo(null); setShowTambahMemo(false); load()
-  }, [tokoId, user?.id])
+  function toggleKategoriFilter(kat) { setKategoriFilter(prev => prev.includes(kat) ? prev.filter(k => k !== kat) : [...prev, kat]) }
 
   async function load() {
-    if (!tokoIdNum || !bolehAksesToko) { setAkuns([]); setSaldoPerAkun({}); setMemos([]); setSelectedMemo(null); setLoading(false); return }
+    if (!tokoIdNum) { setAkuns([]); setMemos([]); setHistori([]); setLoading(false); return }
     setLoading(true)
-    const { data: listAkun } = await supabase.from('akuns').select('*').eq('toko_id', tokoIdNum).order('nama', { ascending: true })
-    const akunList = listAkun || []
-    setAkuns(akunList)
-    const { data: listKat } = await supabase.from('kategoris').select('*').eq('toko_id', tokoIdNum).order('nama', { ascending: true })
+    const [rAkun, rKat] = await Promise.all([
+      supabase.from('akuns').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: true }),
+      supabase.from('kategoris').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: true }),
+    ])
+    let akunData = rAkun.data || []
+    if (rAkun.error) {
+      const r2 = await supabase.from('akun').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: true })
+      akunData = r2.data || []
+    }
+    let katData = rKat.data || []
+    if (rKat.error) {
+      const r2 = await supabase.from('kategori').select('*').eq('toko_id', tokoIdNum).order('created_at', { ascending: true })
+      katData = r2.data || []
+    }
+    setAkuns(akunData)
+    setKategorisList(katData)
     const katMap = {}
-    ;(listKat || []).forEach(k => { katMap[k.id] = k.nama })
+    katData.forEach(k => { katMap[k.id] = k.nama || k.name || '' })
     setKategoris(katMap)
-    setKategorisList(listKat || [])
-    const akunIds = akunList.map(a => a.id)
-    let listTrx = []
-    if (akunIds.length > 0) {
-      const { data: trx } = await supabase.from('transaksis').select('*').in('akun_id', akunIds).eq('toko_id', tokoIdNum)
-      listTrx = trx || []
+    const { data: trx } = await supabase.from('transaksis').select('*').eq('toko_id', tokoIdNum).order('tanggal', { ascending: true })
+    let trxData = trx || []
+    if (!trx) {
+      const r2 = await supabase.from('transaksi').select('*').eq('toko_id', tokoIdNum).order('tanggal', { ascending: true })
+      trxData = r2.data || []
     }
     const saldoMap = {}
-    akunList.forEach(a => { saldoMap[a.id] = 0 })
-    listTrx.forEach(t => {
-      const akunId = t.akun_id ?? t.akun ?? t.id_akun
-      if (akunId == null || !(akunId in saldoMap)) return
-      const jumlah = nilai(t)
-      const jenis = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
+    akunData.forEach(a => { saldoMap[a.id] = 0 })
+    ;(trxData || []).forEach(t => {
+      const akunId = t.akun_id
+      const jumlah = parseNominal(t.nominal ?? t.jumlah ?? 0)
+      const jenis = String(t.jenis || t.tipe || '').toLowerCase()
       if (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') saldoMap[akunId] += jumlah
       else if (jenis === 'keluar' || jenis === 'out' || jenis === 'pengeluaran') saldoMap[akunId] -= jumlah
     })
@@ -212,8 +212,11 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     const { data: listMemo, error: eMemo } = await supabase.from('memos').select('*').eq('toko_id', tokoIdNum).order('urutan', { ascending: true }).order('created_at', { ascending: false })
     if (!eMemo) setMemos(listMemo || [])
     else { console.log('memo error', eMemo); setMemos([]) }
+    const bytesPemakaian = JSON.stringify(trxData || []).length + JSON.stringify(listMemo || []).length + JSON.stringify(akunData || []).length + JSON.stringify(katData || []).length
+    setPemakaianBytes(bytesPemakaian)
     setLoading(false)
   }
+  useEffect(() => { load() }, [tokoId])
 
   async function simpanUrutan(arr) {
     if (!bolehAksesToko) return
@@ -257,7 +260,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   function tekanTahanSelesai() {
     if (pressTimer) { clearTimeout(pressTimer); setPressTimer(null) }
   }
-
   function bukaTambahMemo() {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     setSelectedMemo(null)
@@ -284,7 +286,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setShowTambahMemo(false); setTambahJudul(''); setTambahItems([{ nama: '', nominal: '', tanggal: '' }]); setTambahDue(''); setTambahIngatkan(false); setTambahIngatkanHari(3)
     load()
   }
-
   function bukaEditMemo(m) {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (!memoMilikTokoIni(m)) return alert('Memo ini bukan punya toko ini')
@@ -324,7 +325,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (error) return alert(error.message)
     setSelectedMemo(null); load()
   }
-
   async function muatHistoriUntuk(akunAtauSemua) {
     if (!bolehAksesToko) { setHistori([]); setLoadingHistori(false); return }
     setLoadingHistori(true)
@@ -340,7 +340,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     }
     setLoadingHistori(false)
   }
-  async function bukaHistori(akun) {
+  function bukaHistori(akun) {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (!akunMilikTokoIni(akun.id)) return alert('Akun ini bukan punya toko ini')
     setSelectedAkun(akun); setFilterHistori('semua'); setShowFormTrx(false); setEditTrxId(null)
@@ -348,21 +348,18 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setTglMulai(semingguLalu); setTglAkhir(hariIni)
     muatHistoriUntuk(akun)
   }
-  async function bukaHistoriSemua() {
+  function bukaHistoriSemua() {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     setSelectedAkun('semua'); setFilterHistori('semua'); setShowFormTrx(false); setEditTrxId(null)
     setFormJenis('masuk'); setFormAkun(''); setFormAkunTujuan(''); setFormKategori(''); setFormJumlah(''); setFormKet(''); setFormTanggal(hariIni)
     setTglMulai(semingguLalu); setTglAkhir(hariIni)
     muatHistoriUntuk('semua')
   }
-  async function gantiHistoriAkun(val) {
+  function gantiHistoriAkun(val) {
     if (val === 'semua') { bukaHistoriSemua(); return }
     const akun = akuns.find(a => String(a.id) === String(val))
     if (akun) bukaHistori(akun)
   }
-
-  // BARU: Buka Histori dengan default Semua Akun + Form Tambah Transaksi kebuka
-  // Dipakai oleh: [+] di header DAN tombol [Transaksi] di Dashboard
   function bukaTransaksiSemua() {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     setSelectedAkun('semua')
@@ -377,7 +374,9 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     setShowFormTrx(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+  function tutupHistori() { setSelectedAkun(null); setHistori([]) }
 
+  // ===== FUNGSI TRANSAKSI LAMA — MASUK / KELUAR / PINDAH DANA =====
   function bukaTambahTrx() {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     setEditTrxId(null)
@@ -388,13 +387,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   useEffect(() => {
-    function onHeaderTambah() {
-      bukaTransaksiSemua()
-    }
+    function onHeaderTambah() { bukaTransaksiSemua() }
     window.addEventListener('dashboard-tambah-transaksi', onHeaderTambah)
     return () => window.removeEventListener('dashboard-tambah-transaksi', onHeaderTambah)
   }, [selectedAkun, akuns])
-
   function bukaEditTrx(t) {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (!transaksiMilikTokoIni(t)) return alert('Transaksi ini bukan punya toko ini')
@@ -417,7 +413,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   function tutupFormTrx() { setShowFormTrx(false); setEditTrxId(null); setFormJumlah(''); setFormKet('') }
-
   async function simpanTransaksiDashboard(payload, isUpdate, idUpdate) {
     let res
     if (isUpdate) res = await supabase.from('transaksis').update(payload).eq('id', idUpdate).eq('toko_id', tokoIdNum)
@@ -484,16 +479,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     else if (selectedAkun) muatHistoriUntuk(selectedAkun)
     load()
   }
-  async function hapusTrx(t) {
-    if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
-    if (!transaksiMilikTokoIni(t)) return alert('Transaksi ini bukan punya toko ini')
-    if (!confirm(`Hapus transaksi "${t.keterangan || '-'}" (${fmt(nilai(t))})?`)) return
-    const { error } = await supabase.from('transaksis').delete().eq('id', t.id).eq('toko_id', tokoIdNum)
-    if (error) return alert(error.message)
-    if (selectedAkun === 'semua') muatHistoriUntuk('semua')
-    else if (selectedAkun) muatHistoriUntuk(selectedAkun)
-    load()
-  }
   async function hapusTrxDariFormEdit() {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     const t = histori.find(x => String(x.id) === String(editTrxId))
@@ -508,15 +493,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     load()
   }
 
-  function fmt(n) { return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
-  function fmtTglJam(s) { if (!s) return '-'; return new Date(s).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
-  function namaAkun(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? a.nama : '-' }
-  function namaKategoriById(id) {
-    if (!id) return '-'
-    return kategoris[id] || '-'
-  }
-
-  const totalSaldo = akuns.reduce((sum, a) => sum + (Number(saldoPerAkun[a.id]) || 0), 0)
+  // ===== PERHITUNGAN HISTORI — FILTER TANGGAL + SALDO JALAN =====
   const isSemua = selectedAkun === 'semua'
   const saldoAwalHistori = histori.filter(t => String(t.tanggal || '').slice(0, 10) < tglMulai).reduce((s, t) => {
     const j = nilai(t)
@@ -532,7 +509,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     return true
   })
   let saldoJalan = saldoAwalHistori
-  const historiDenganSaldoAsc = historiFilter.map(t => {
+  const historiDenganSaldo = historiFilter.map(t => {
     const jumlah = nilai(t)
     const jenis = String(t.jenis ?? t.tipe ?? t.type ?? '').toLowerCase()
     const masuk = (jenis === 'masuk' || jenis === 'in' || jenis === 'pemasukan') ? jumlah : 0
@@ -540,8 +517,13 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     saldoJalan += masuk - keluar
     return { ...t, masuk, keluar, saldoJalan }
   })
-  const historiDenganSaldo = [...historiDenganSaldoAsc].reverse()
+  const historiDenganSaldoDesc = [...historiDenganSaldo].reverse()
 
+  // ===== PIVOT KATEGORI — DARI FILE LAMA =====
+  function namaKategoriById(id) {
+    if (!id) return '-'
+    return kategoris[id] || '-'
+  }
   function labelPeriodeKategori(tanggalStr) {
     if (!tanggalStr) return '-'
     const d = new Date(String(tanggalStr).slice(0, 10) + 'T00:00:00')
@@ -600,18 +582,124 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     const totalKeluarAll = totalKeluarPer.reduce((s, v) => s + v, 0)
     return { periodes, katMasuk, katKeluar, semuaKat, get, totalMasukPer, totalKeluarPer, selisihPer, totalMasukAll, totalKeluarAll }
   })()
-  function toggleKategoriFilter(kat) {
-    setKategoriFilter(prev => prev.includes(kat) ? prev.filter(k => k !== kat) : [...prev, kat])
+
+  // ===== CETAK — IKUT DROPDOWN TAMPILAN (Daftar / Rekening / Kategori) — TANPA INSTALL =====
+  function judulCetak() {
+    if (tampilanHistori === 'daftar') return 'Daftar Transaksi'
+    if (tampilanHistori === 'kategori') return 'Kategori'
+    return 'Rekening Koran'
+  }
+  function barisRekening() {
+    return historiDenganSaldo.map(t => {
+      const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
+      return { tanggal: fmtTgl(t.tanggal), masuk: t.masuk ? fmtAngka(t.masuk) : '-', keluar: t.keluar ? fmtAngka(t.keluar) : '-', saldo: fmtAngka(t.saldoJalan), keterangan: String(t.keterangan || '-').replace('[Pindah Dana] ', ''), akun: namaAkun(t.akun_id), kategori: kat, dibuat: fmtTglJam(t.updated_at || t.created_at), user: t.updated_by || t.created_by || '-' }
+    })
+  }
+  function barisDaftar() {
+    return historiDenganSaldoDesc.map(t => {
+      const isMasuk = String(t.jenis).toLowerCase() === 'masuk'
+      const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
+      return { tanggal: fmtTgl(t.tanggal), akun: namaAkun(t.akun_id), kategori: kat, keterangan: String(t.keterangan || '-').replace('[Pindah Dana] ', ''), user: t.updated_by || t.created_by || '-', waktu: fmtTglJam(t.updated_at || t.created_at), jumlah: (isMasuk ? '+ ' : '- ') + fmtAngka(nilai(t)), saldo: fmtAngka(t.saldoJalan) }
+    })
+  }
+  function cetakPDF() {
+    let head = '', rows = ''
+    if (tampilanHistori === 'daftar') {
+      head = '<th>Tanggal</th><th>Akun</th><th>Kategori</th><th>Keterangan</th><th>User</th><th>Waktu</th><th>Jumlah</th><th>Saldo</th>'
+      rows = barisDaftar().map(r => `<tr><td>${r.tanggal}</td><td>${r.akun}</td><td>${r.kategori}</td><td>${r.keterangan}</td><td>${r.user}</td><td>${r.waktu}</td><td style="text-align:right">${r.jumlah}</td><td style="text-align:right"><b>${r.saldo}</b></td></tr>`).join('')
+    } else if (tampilanHistori === 'kategori') {
+      head = `<th>Kategori</th>${pivot.periodes.map(([, label]) => `<th>${label}</th>`).join('')}<th>Total</th>`
+      const rowKat = (kat, jenis, warna) => `<tr><td><b>${kat}</b></td>${pivot.periodes.map(([pk]) => { const v = pivot.get(kat, pk, jenis); return `<td style="text-align:right;color:${warna}">${v ? fmtAngka(v) : '-'}</td>` }).join('')}<td style="text-align:right"><b>${fmtAngka(pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, jenis), 0))}</b></td></tr>`
+      const rowTotal = (label, arr, bg) => `<tr style="background:${bg}"><td><b>${label}</b></td>${arr.map(v => `<td style="text-align:right">${v ? fmtAngka(v) : '-'}</td>`).join('')}<td style="text-align:right"><b>${fmtAngka(arr.reduce((s, v) => s + v, 0))}</b></td></tr>`
+      rows = pivot.katMasuk.map(k => rowKat(k, 'masuk', '#16a34a')).join('') + rowTotal('Total Masuk', pivot.totalMasukPer, '#dcfce7') + pivot.katKeluar.map(k => rowKat(k, 'keluar', '#dc2626')).join('') + rowTotal('Total Keluar', pivot.totalKeluarPer, '#fee2e2') + rowTotal('Selisih', pivot.selisihPer, '#fef9c3')
+    } else {
+      head = '<th>Tanggal</th><th>Masuk</th><th>Keluar</th><th>Saldo</th><th>Keterangan</th><th>Akun</th><th>Kategori</th><th>Tanggal Dibuat</th><th>User</th>'
+      rows = barisRekening().map(r => `<tr><td>${r.tanggal}</td><td style="text-align:right">${r.masuk}</td><td style="text-align:right">${r.keluar}</td><td style="text-align:right"><b>${r.saldo}</b></td><td>${r.keterangan}</td><td>${r.akun}</td><td>${r.kategori}</td><td>${r.dibuat}</td><td>${r.user}</td></tr>`).join('')
+    }
+    const w = window.open('', '_blank')
+    w.document.write(`<html><head><title>${judulCetak()} - ${namaTokoKapital}</title><style>body{font-family:sans-serif;padding:16px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #000;padding:6px 8px}th{background:#ffff00}h3{margin:0}p{font-size:12px;color:#555}</style></head><body><h3>${kodeTampil} ${namaTokoKapital} — ${judulCetak()}</h3><p>Periode: ${fmtTgl(tglMulai)} s/d ${fmtTgl(tglAkhir)} • Pemakaian: ${pemakaianMB} MB / ${teksBatas} • Dicetak: ${new Date().toLocaleString('id-ID')}</p><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()</script></body></html>`)
+    w.document.close()
+  }
+  function downloadExcel() {
+    let header = [], lines = []
+    if (tampilanHistori === 'daftar') {
+      header = ['Tanggal', 'Akun', 'Kategori', 'Keterangan', 'User', 'Waktu', 'Jumlah', 'Saldo']
+      lines = barisDaftar().map(r => [r.tanggal, r.akun, r.kategori, `"${String(r.keterangan).replace(/"/g, '""')}"`, r.user, r.waktu, r.jumlah, r.saldo].join(','))
+    } else if (tampilanHistori === 'kategori') {
+      header = ['Kategori', ...pivot.periodes.map(([, label]) => label), 'Total']
+      const rowKat = (kat, jenis) => [kat, ...pivot.periodes.map(([pk]) => { const v = pivot.get(kat, pk, jenis); return v ? fmtAngka(v) : '-' }), fmtAngka(pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, jenis), 0))].join(',')
+      const rowTotal = (label, arr) => [label, ...arr.map(v => v ? fmtAngka(v) : '-'), fmtAngka(arr.reduce((s, v) => s + v, 0))].join(',')
+      lines = [...pivot.katMasuk.map(k => rowKat(k, 'masuk')), rowTotal('Total Masuk', pivot.totalMasukPer), ...pivot.katKeluar.map(k => rowKat(k, 'keluar')), rowTotal('Total Keluar', pivot.totalKeluarPer), rowTotal('Selisih', pivot.selisihPer)]
+    } else {
+      header = ['Tanggal', 'Masuk', 'Keluar', 'Saldo', 'Keterangan', 'Akun', 'Kategori', 'Tanggal Dibuat', 'User']
+      lines = barisRekening().map(r => [r.tanggal, r.masuk, r.keluar, r.saldo, `"${String(r.keterangan).replace(/"/g, '""')}"`, r.akun, r.kategori, r.dibuat, r.user].join(','))
+    }
+    const csv = '\ufeff' + [header.join(','), ...lines].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${judulCetak()}-${namaTokoKapital}-${tglMulai}-sd-${tglAkhir}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  function downloadGambar() {
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    const W = 1100
+    const judul = `${kodeTampil} ${namaTokoKapital} — ${judulCetak()}`
+    const sub = `Periode: ${fmtTgl(tglMulai)} s/d ${fmtTgl(tglAkhir)} • Dicetak: ${new Date().toLocaleString('id-ID')}`
+    let cols = [], rows = []
+    if (tampilanHistori === 'daftar') {
+      cols = ['Tanggal', 'Akun', 'Kategori', 'Keterangan', 'Jumlah', 'Saldo']
+      rows = barisDaftar().map(r => [r.tanggal, r.akun, r.kategori, r.keterangan, r.jumlah, r.saldo])
+    } else if (tampilanHistori === 'kategori') {
+      cols = ['Kategori', ...pivot.periodes.map(([, l]) => l), 'Total']
+      const rowKat = (kat, jenis) => [kat, ...pivot.periodes.map(([pk]) => { const v = pivot.get(kat, pk, jenis); return v ? fmtAngka(v) : '-' }), fmtAngka(pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, jenis), 0))]
+      const rowTotal = (label, arr) => [label, ...arr.map(v => v ? fmtAngka(v) : '-'), fmtAngka(arr.reduce((s, v) => s + v, 0))]
+      rows = [...pivot.katMasuk.map(k => rowKat(k, 'masuk')), rowTotal('Total Masuk', pivot.totalMasukPer), ...pivot.katKeluar.map(k => rowKat(k, 'keluar')), rowTotal('Total Keluar', pivot.totalKeluarPer), rowTotal('Selisih', pivot.selisihPer)]
+    } else {
+      cols = ['Tanggal', 'Masuk', 'Keluar', 'Saldo', 'Keterangan', 'Akun', 'Kategori']
+      rows = barisRekening().map(r => [r.tanggal, r.masuk, r.keluar, r.saldo, r.keterangan, r.akun, r.kategori])
+    }
+    const rowH = 34, headH = 70
+    canvas.width = W
+    canvas.height = headH + rowH * (rows.length + 1) + 20
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, canvas.height)
+    ctx.fillStyle = '#000'; ctx.font = 'bold 22px sans-serif'; ctx.fillText(judul, 16, 32)
+    ctx.font = '14px sans-serif'; ctx.fillStyle = '#555'; ctx.fillText(sub, 16, 56)
+    const colW = W / cols.length
+    ctx.fillStyle = '#ffff00'; ctx.fillRect(0, headH, W, rowH)
+    ctx.fillStyle = '#000'; ctx.font = 'bold 14px sans-serif'
+    cols.forEach((c, i) => ctx.fillText(String(c).slice(0, 22), 8 + i * colW, headH + 22))
+    ctx.font = '14px sans-serif'
+    rows.forEach((row, ri) => {
+      const y = headH + rowH * (ri + 1)
+      if (ri % 2 === 1) { ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, y, W, rowH) }
+      ctx.fillStyle = '#000'
+      row.forEach((cell, ci) => ctx.fillText(String(cell ?? '-').slice(0, 28), 8 + ci * colW, y + 22))
+      ctx.strokeStyle = '#ddd'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke()
+    })
+    const a = document.createElement('a')
+    a.href = canvas.toDataURL('image/png')
+    a.download = `${judulCetak()}-${namaTokoKapital}-${tglMulai}-sd-${tglAkhir}.png`
+    a.click()
+  }
+  function pilihCetak(val) {
+    setCetakPilihan('')
+    if (val === 'pdf') cetakPDF()
+    if (val === 'excel') downloadExcel()
+    if (val === 'gambar') downloadGambar()
   }
 
   if (!bolehAksesToko && tokoIdNum) {
     return (
       <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
         <b style={{ fontSize: 15 }}>Kamu tidak punya akses ke toko ini</b>
-        <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Pilih toko yang dikelola kamu di menu 🏪 Toko.</div>
+        <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Silakan pilih toko lain atau hubungi Admin.</div>
       </div>
     )
   }
+  if (loading) return <div style={{ padding: 16, textAlign: 'center', color: '#888' }}>Memuat...</div>
 
   if (selectedAkun) {
     return (
@@ -619,14 +707,13 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <span style={{ fontSize: 20, fontWeight: '900', color: '#2563eb', letterSpacing: 2, lineHeight: 1, border: '2px solid #2563eb', borderRadius: 8, padding: '4px 10px', background: '#eef2ff' }}>{kodeTampil}</span>
           <span style={{ fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase' }}>{namaTokoKapital}</span>
-          <span style={{ fontSize: 12, color: '#888' }}>Kode Toko</span>
+          <span style={{ fontSize: 12, color: '#888' }}>Pemakaian: {pemakaianMB} MB / {teksBatas}</span>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 10, flexWrap: 'wrap' }}>
           <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Mulai</label><input type="date" value={tglMulai} onChange={e => setTglMulai(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
           <div style={{ paddingBottom: 8, fontWeight: 'bold' }}>s/d</div>
           <div><label style={{ display: 'block', fontSize: 12, fontWeight: 'bold' }}>Tanggal Akhir</label><input type="date" value={tglAkhir} onChange={e => setTglAkhir(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }} /></div>
         </div>
-
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
           <select value={isSemua ? 'semua' : String(selectedAkun.id)} onChange={e => gantiHistoriAkun(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
             <option value="semua">Semua Akun</option>
@@ -637,9 +724,127 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             <option value="rekening">Rekening Koran</option>
             <option value="kategori">Kategori</option>
           </select>
+          <select value={cetakPilihan} onChange={e => pilihCetak(e.target.value)} title="Cetak / Download tampilan yang sedang dipilih" style={{ padding: '8px 10px', borderRadius: 8, border: '2px solid #dc2626', background: '#fef2f2', color: '#dc2626', fontWeight: 'bold', cursor: 'pointer' }}>
+            <option value="">🖨️ Cetak / Download</option>
+            <option value="pdf">🖨️ Cetak PDF</option>
+            <option value="excel">📊 Download Excel</option>
+            <option value="gambar">🖼️ Download Gambar</option>
+          </select>
           <span style={{ fontSize: 12, color: '#888' }}>{historiDenganSaldo.length} transaksi</span>
         </div>
-
+        <button onClick={bukaTambahTrx} style={{ width: '100%', padding: 12, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer', marginBottom: 12 }}>+ Tambah Transaksi</button>
+        {showFormTrx && (
+          <form onSubmit={simpanTrx} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
+            <b>{editTrxId ? 'Edit Transaksi' : 'Tambah Transaksi'}</b>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {['masuk', 'keluar', 'pindah'].map(j => (
+                <button key={j} type="button" onClick={() => { setFormJenis(j); setFormKet('') }} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: formJenis === j ? '#2563eb' : '#f3f4f6', color: formJenis === j ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase' }}>{j === 'pindah' ? 'Pindah Dana' : j}</button>
+              ))}
+            </div>
+            <b style={{ fontSize: 14 }}>Akun{formJenis === 'pindah' ? ' Asal' : ''}</b>
+            <select value={formAkun} onChange={e => setFormAkun(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
+              <option value="">Pilih Akun</option>
+              {akuns.map(a => <option key={a.id} value={a.id}>{kapital(a.nama)} — Sisa Saldo: {fmtAngka(Number(saldoPerAkun[a.id]) || 0)}</option>)}
+            </select>
+            {formAkun && <div style={{ fontSize: 13, fontWeight: 'bold', color: saldoAsalForm < 0 ? '#dc2626' : '#16a34a', marginTop: -6 }}>Sisa Saldo {namaAkunForm(formAkun)}: {fmtAngka(saldoAsalForm)}</div>}
+            <b style={{ fontSize: 14 }}>Tanggal</b>
+            <input type="date" value={formTanggal} onChange={e => setFormTanggal(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
+            {formJenis === 'pindah' && (
+              <>
+                <b style={{ fontSize: 14 }}>Akun Tujuan</b>
+                <select value={formAkunTujuan} onChange={e => setFormAkunTujuan(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
+                  <option value="">Pilih Akun Tujuan</option>
+                  {akuns.map(a => <option key={a.id} value={a.id}>{kapital(a.nama)} — Sisa Saldo: {fmtAngka(Number(saldoPerAkun[a.id]) || 0)}</option>)}
+                </select>
+                {formAkunTujuan && <div style={{ fontSize: 13, fontWeight: 'bold', color: saldoTujuanForm < 0 ? '#dc2626' : '#16a34a', marginTop: -6 }}>Sisa Saldo {namaAkunForm(formAkunTujuan)}: {fmtAngka(saldoTujuanForm)}</div>}
+              </>
+            )}
+            <b style={{ fontSize: 14 }}>Jumlah</b>
+            <input value={formJumlah} onChange={e => { if (/^[0-9.,]*$/.test(e.target.value)) setFormJumlah(formatKetik(e.target.value)) }} placeholder="0" inputMode="decimal" style={{ padding: 12, borderRadius: 8, border: saldoTidakCukupForm ? '2px solid #dc2626' : '1px solid #ddd', textAlign: 'right' }} />
+            {saldoTidakCukupForm && <div style={{ fontSize: 12, fontWeight: 'bold', color: '#dc2626', marginTop: -6 }}>⚠️ Jumlah melebihi Sisa Saldo {namaAkunForm(formAkun)} ({fmtAngka(saldoAsalForm)}). {formJenis === 'pindah' ? 'Pindah Dana' : 'Pengeluaran'} tidak bisa melebihi saldo.</div>}
+            <b style={{ fontSize: 14 }}>Keterangan</b>
+            {formJenis === 'pindah' ? (
+              <input value={ketPindahOtomatis || 'PILIH AKUN ASAL & AKUN TUJUAN DULU'} disabled style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#f3f4f6', fontWeight: 'bold', textTransform: 'uppercase' }} />
+            ) : (
+              <input value={formKet} onChange={e => setFormKet(kapital(e.target.value))} placeholder="Keterangan" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', textTransform: 'uppercase' }} />
+            )}
+            <b style={{ fontSize: 14 }}>Kategori</b>
+            {formJenis === 'pindah' ? (
+              <input value="----" disabled style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#f3f4f6', fontWeight: 'bold', textAlign: 'center' }} />
+            ) : (
+              <select value={formKategori} onChange={e => setFormKategori(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
+                <option value="">Tanpa Kategori</option>
+                {kategorisList.map(k => <option key={k.id} value={k.id}>{kapital(k.nama || k.name)}</option>)}
+              </select>
+            )}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: saldoTidakCukupForm ? '#94a3b8' : '#16a34a', color: '#fff', fontWeight: 'bold', cursor: saldoTidakCukupForm ? 'not-allowed' : 'pointer' }}>Simpan</button>
+              {editTrxId && <button type="button" onClick={hapusTrxDariFormEdit} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button>}
+              <button type="button" onClick={tutupFormTrx} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+            </div>
+          </form>
+        )}
+        {tampilanHistori === 'daftar' && (
+          <div id="tabel-daftar" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {loadingHistori && <div style={{ textAlign: 'center', color: '#888', padding: 12 }}>Loading...</div>}
+            {!loadingHistori && historiDenganSaldoDesc.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada transaksi di rentang tanggal ini.</div>}
+            {historiDenganSaldoDesc.map(t => {
+              const isMasuk = String(t.jenis).toLowerCase() === 'masuk'
+              const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
+              const ket = String(t.keterangan || '-').replace('[Pindah Dana] ', '')
+              const userUpdate = t.updated_by || t.created_by || '-'
+              const tglUpdate = fmtTglJam(t.updated_at || t.created_at)
+              return (
+                <div key={t.id} onClick={() => bukaEditTrx(t)} style={{ background: '#fff', padding: '12px 14px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, cursor: 'pointer', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 'bold' }}>{fmtTgl(t.tanggal)} • {namaAkun(t.akun_id)}</div>
+                    <div style={{ fontSize: 14, fontWeight: 'bold', marginTop: 2 }}>{kat} • {ket}</div>
+                    <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>{userUpdate} • {tglUpdate}</div>
+                  </div>
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <b style={{ fontSize: 15, color: isMasuk ? '#16a34a' : '#dc2626' }}>{isMasuk ? '+ ' : '- '}{fmtAngka(nilai(t))}</b>
+                    <div style={{ fontSize: 15, fontWeight: 'bold', color: '#2563eb', marginTop: 2, whiteSpace: 'nowrap' }}>Saldo: {fmtAngka(t.saldoJalan)}</div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {tampilanHistori === 'rekening' && (
+          <div id="tabel-rekening" style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '2px solid #000' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
+              <thead><tr style={{ background: '#ffff00' }}>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal</th>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Masuk</th>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Keluar</th>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Saldo</th>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left' }}>Keterangan</th>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left' }}>Akun</th>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left' }}>Kategori</th>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal Dibuat</th>
+                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User</th>
+              </tr></thead>
+              <tbody>
+                {historiDenganSaldo.map((t, i) => {
+                  const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
+                  return (
+                    <tr key={t.id} onClick={() => bukaEditTrx(t)} style={{ background: i % 2 === 0 ? '#fff' : '#f8fafc', cursor: 'pointer' }}>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{fmtTgl(t.tanggal ?? t.tgl ?? t.created_at)}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{t.masuk ? fmtAngka(t.masuk) : '-'}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{t.keluar ? fmtAngka(t.keluar) : '-'}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', fontWeight: 'bold' }}>{fmtAngka(t.saldoJalan)}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000' }}>{String(t.keterangan || '-').replace('[Pindah Dana] ', '')}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', fontWeight: 'bold' }}>{namaAkun(t.akun_id)}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000' }}>{kat}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{fmtTglJam(t.updated_at || t.created_at)}</td>
+                      <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{t.updated_by || t.created_by || '-'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         {tampilanHistori === 'kategori' && (
           <>
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
@@ -661,193 +866,70 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                 )
               })}
             </div>
+            <div id="tabel-kategori" style={{ background: '#fff', borderRadius: 8, overflowX: 'auto', overflowY: 'hidden', border: '2px solid #000', WebkitOverflowScrolling: 'touch' }}>
+              <table style={{ width: 'max-content', minWidth: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, tableLayout: 'auto' }}>
+                <thead><tr style={{ background: '#ffff00' }}>
+                  <th style={{ padding: '7px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 3, background: '#ffff00', minWidth: 90, maxWidth: 110 }}>Kategori</th>
+                  {pivot.periodes.map(([pk, label]) => (
+                    <th key={pk} style={{ padding: '7px 4px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', minWidth: 118 }}>{label}</th>
+                  ))}
+                  <th style={{ padding: '7px 4px', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', minWidth: 130, background: '#ffff00' }}>Total</th>
+                </tr></thead>
+                <tbody>
+                  {loadingHistori && <tr><td colSpan={pivot.periodes.length + 2} style={{ padding: 12, textAlign: 'center', color: '#888', borderBottom: '1px solid #000' }}>Loading...</td></tr>}
+                  {!loadingHistori && pivot.periodes.length === 0 && <tr><td colSpan={2} style={{ padding: 12, textAlign: 'center', color: '#888', borderBottom: '1px solid #000' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
+                  {!loadingHistori && pivot.periodes.length > 0 && (
+                    <>
+                      {pivot.katMasuk.map((kat, idx) => {
+                        const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'masuk'), 0)
+                        const bg = idx % 2 === 0 ? '#fff' : '#f8fafc'
+                        return (
+                          <tr key={'m-' + kat}>
+                            <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '1px solid #000', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', position: 'sticky', left: 0, zIndex: 2, background: bg, minWidth: 90, maxWidth: 110 }}>{kat}</td>
+                            {pivot.periodes.map(([pk]) => {
+                              const v = pivot.get(kat, pk, 'masuk')
+                              return <td key={pk} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '1px solid #000', textAlign: 'right', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmtAngka(v) : '-'}</td>
+                            })}
+                            <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: bg, minWidth: 130 }}>{total ? fmtAngka(total) : '-'}</td>
+                          </tr>
+                        )
+                      })}
+                      <tr style={{ background: '#dcfce7', fontWeight: 'bold' }}>
+                        <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#dcfce7', minWidth: 90, maxWidth: 110 }}>Total Masuk</td>
+                        {pivot.totalMasukPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmtAngka(v) : '-'}</td>)}
+                        <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#dcfce7', minWidth: 130 }}>{pivot.totalMasukAll ? fmtAngka(pivot.totalMasukAll) : '-'}</td>
+                      </tr>
+                      {pivot.katKeluar.map((kat, idx) => {
+                        const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'keluar'), 0)
+                        const bg = idx % 2 === 0 ? '#fff' : '#f8fafc'
+                        return (
+                          <tr key={'k-' + kat}>
+                            <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '1px solid #000', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', position: 'sticky', left: 0, zIndex: 2, background: bg, minWidth: 90, maxWidth: 110 }}>{kat}</td>
+                            {pivot.periodes.map(([pk]) => {
+                              const v = pivot.get(kat, pk, 'keluar')
+                              return <td key={pk} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '1px solid #000', textAlign: 'right', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmtAngka(v) : '-'}</td>
+                            })}
+                            <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: bg, minWidth: 130 }}>{total ? fmtAngka(total) : '-'}</td>
+                          </tr>
+                        )
+                      })}
+                      <tr style={{ background: '#fee2e2', fontWeight: 'bold' }}>
+                        <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#fee2e2', minWidth: 90, maxWidth: 110 }}>Total Keluar</td>
+                        {pivot.totalKeluarPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmtAngka(v) : '-'}</td>)}
+                        <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#fee2e2', minWidth: 130 }}>{pivot.totalKeluarAll ? fmtAngka(pivot.totalKeluarAll) : '-'}</td>
+                      </tr>
+                      <tr style={{ background: '#fef9c3', fontWeight: 'bold' }}>
+                        <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#fef9c3', minWidth: 90, maxWidth: 110 }}>Selisih</td>
+                        {pivot.selisihPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmtAngka(v) : '-'}</td>)}
+                        <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#fef9c3', minWidth: 130 }}>{fmtAngka(pivot.totalMasukAll - pivot.totalKeluarAll)}</td>
+                      </tr>
+                    </>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
-
-        {showFormTrx && (
-          <form onSubmit={simpanTrx} style={{ background: '#fff', padding: 16, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-            <b>{editTrxId ? 'Edit Transaksi' : 'Tambah Transaksi'}</b>
-            <div style={{ display: 'flex', gap: 6 }}>
-              {['masuk', 'keluar', 'pindah'].map(j => (
-                <button key={j} type="button" onClick={() => { setFormJenis(j); setFormKet('') }} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: formJenis === j ? '#2563eb' : '#f3f4f6', color: formJenis === j ? '#fff' : '#000', fontWeight: 'bold', cursor: 'pointer', textTransform: 'uppercase' }}>{j === 'pindah' ? 'Pindah Dana' : j}</button>
-              ))}
-            </div>
-            <b style={{ fontSize: 14 }}>Akun{formJenis === 'pindah' ? ' Asal' : ''}</b>
-            <select value={formAkun} onChange={e => setFormAkun(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
-              <option value="">Pilih Akun</option>
-              {akuns.map(a => <option key={a.id} value={a.id}>{kapital(a.nama)} — Sisa Saldo: {fmt(Number(saldoPerAkun[a.id]) || 0)}</option>)}
-            </select>
-            {formAkun && <div style={{ fontSize: 13, fontWeight: 'bold', color: saldoAsalForm < 0 ? '#dc2626' : '#16a34a', marginTop: -6 }}>Sisa Saldo {namaAkunForm(formAkun)}: {fmt(saldoAsalForm)}</div>}
-            <b style={{ fontSize: 14 }}>Tanggal</b>
-            <input type="date" value={formTanggal} onChange={e => setFormTanggal(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
-            {formJenis === 'pindah' && (
-              <>
-                <b style={{ fontSize: 14 }}>Akun Tujuan</b>
-                <select value={formAkunTujuan} onChange={e => setFormAkunTujuan(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
-                  <option value="">Pilih Akun Tujuan</option>
-                  {akuns.map(a => <option key={a.id} value={a.id}>{kapital(a.nama)} — Sisa Saldo: {fmt(Number(saldoPerAkun[a.id]) || 0)}</option>)}
-                </select>
-                {formAkunTujuan && <div style={{ fontSize: 13, fontWeight: 'bold', color: saldoTujuanForm < 0 ? '#dc2626' : '#16a34a', marginTop: -6 }}>Sisa Saldo {namaAkunForm(formAkunTujuan)}: {fmt(saldoTujuanForm)}</div>}
-              </>
-            )}
-            <b style={{ fontSize: 14 }}>Jumlah</b>
-            <input value={formJumlah} onChange={e => { if (/^[0-9.,]*$/.test(e.target.value)) setFormJumlah(formatKetik(e.target.value)) }} placeholder="0" inputMode="decimal" style={{ padding: 12, borderRadius: 8, border: saldoTidakCukupForm ? '2px solid #dc2626' : '1px solid #ddd', textAlign: 'right' }} />
-            {saldoTidakCukupForm && <div style={{ fontSize: 12, fontWeight: 'bold', color: '#dc2626', marginTop: -6 }}>⚠️ Jumlah melebihi Sisa Saldo {namaAkunForm(formAkun)} ({fmt(saldoAsalForm)}). {formJenis === 'pindah' ? 'Pindah Dana' : 'Pengeluaran'} tidak bisa melebihi saldo.</div>}
-            <b style={{ fontSize: 14 }}>Keterangan</b>
-            {formJenis === 'pindah' ? (
-              <input value={ketPindahOtomatis || 'PILIH AKUN ASAL & AKUN TUJUAN DULU'} disabled style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#f3f4f6', fontWeight: 'bold', textTransform: 'uppercase' }} />
-            ) : (
-              <input value={formKet} onChange={e => setFormKet(kapital(e.target.value))} placeholder="Keterangan" style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', textTransform: 'uppercase' }} />
-            )}
-            <b style={{ fontSize: 14 }}>Kategori</b>
-            {formJenis === 'pindah' ? (
-              <input value="----" disabled style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#f3f4f6', fontWeight: 'bold', textAlign: 'center' }} />
-            ) : (
-              <select value={formKategori} onChange={e => setFormKategori(e.target.value)} style={{ padding: 12, borderRadius: 8, border: '1px solid #ddd', background: '#fff' }}>
-                <option value="">Tanpa Kategori</option>
-                {kategorisList.map(k => <option key={k.id} value={k.id}>{kapital(k.nama || k.name)}</option>)}
-              </select>
-            )}
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: saldoTidakCukupForm ? '#94a3b8' : '#16a34a', color: '#fff', fontWeight: 'bold', cursor: saldoTidakCukupForm ? 'not-allowed' : 'pointer' }}>Simpan</button>
-              {editTrxId && (
-                <button type="button" onClick={hapusTrxDariFormEdit} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Hapus</button>
-              )}
-              <button type="button" onClick={tutupFormTrx} style={{ flex: 1, padding: 12, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
-            </div>
-          </form>
-        )}
-
-        {tampilanHistori === 'daftar' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {loadingHistori && <div style={{ textAlign: 'center', color: '#888', padding: 12 }}>Loading...</div>}
-            {!loadingHistori && historiDenganSaldo.length === 0 && <div style={{ textAlign: 'center', color: '#888', padding: 20, background: '#fff', borderRadius: 10 }}>Belum ada transaksi di rentang tanggal ini.</div>}
-            {historiDenganSaldo.map(t => {
-              const isMasuk = String(t.jenis).toLowerCase() === 'masuk'
-              const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
-              const ket = String(t.keterangan || '-').replace('[Pindah Dana] ', '')
-              const userUpdate = t.updated_by || t.created_by || '-'
-              const tglUpdate = fmtTglJam(t.updated_at || t.created_at)
-              return (
-                <div key={t.id} onClick={() => bukaEditTrx(t)} style={{ background: '#fff', padding: '12px 14px', borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, cursor: 'pointer', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 'bold' }}>{fmtTgl(t.tanggal)} • {namaAkun(t.akun_id)}</div>
-                    <div style={{ fontSize: 14, fontWeight: 'bold', marginTop: 2 }}>{kat} • {ket}</div>
-                    <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>{userUpdate} • {tglUpdate}</div>
-                  </div>
-                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <b style={{ fontSize: 15, color: isMasuk ? '#16a34a' : '#dc2626' }}>{isMasuk ? '+ ' : '- '}{fmt(nilai(t))}</b>
-                    <div style={{ fontSize: 15, fontWeight: 'bold', color: '#2563eb', marginTop: 2, whiteSpace: 'nowrap' }}>Saldo: {fmt(t.saldoJalan)}</div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-        {tampilanHistori === 'rekening' && (
-          <div style={{ background: '#fff', borderRadius: 8, overflow: 'auto', border: '2px solid #000' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
-              <thead><tr style={{ background: '#ffff00' }}>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal</th>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Masuk</th>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Keluar</th>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap' }}>Saldo</th>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left' }}>Keterangan</th>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left' }}>Akun</th>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left' }}>Kategori</th>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>Tanggal Dibuat</th>
-                <th style={{ padding: '6px 8px', border: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap' }}>User</th>
-              </tr></thead>
-              <tbody>
-                {loadingHistori && <tr><td colSpan={9} style={{ padding: 12, textAlign: 'center', color: '#888', border: '1px solid #000' }}>Loading...</td></tr>}
-                {!loadingHistori && historiDenganSaldo.length === 0 && <tr><td colSpan={9} style={{ padding: 12, textAlign: 'center', color: '#888', border: '1px solid #000' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
-                {historiDenganSaldo.map((t, i) => {
-                  const kat = isPindah(t) ? '---' : (kategoris[t.kategori_id ?? t.kategori] || t.kategori_nama || t.kategori || '-')
-                  return (
-                    <tr key={t.id} onClick={() => bukaEditTrx(t)} style={{ background: i % 2 === 0 ? '#fff' : '#f8fafc', cursor: 'pointer' }}>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{fmtTgl(t.tanggal ?? t.tgl ?? t.created_at)}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{t.masuk ? fmt(t.masuk) : '-'}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right' }}>{t.keluar ? fmt(t.keluar) : '-'}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000', textAlign: 'right', fontWeight: 'bold' }}>{fmt(t.saldoJalan)}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000' }}>{String(t.keterangan || '-').replace('[Pindah Dana] ', '')}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000', fontWeight: 'bold' }}>{namaAkun(t.akun_id)}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000' }}>{kat}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{fmtTglJam(t.updated_at || t.created_at)}</td>
-                      <td style={{ padding: '6px 8px', border: '1px solid #000', whiteSpace: 'nowrap' }}>{t.updated_by || t.created_by || '-'}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {tampilanHistori === 'kategori' && (
-          <div style={{ background: '#fff', borderRadius: 8, overflowX: 'auto', overflowY: 'hidden', border: '2px solid #000', WebkitOverflowScrolling: 'touch' }}>
-            <table style={{ width: 'max-content', minWidth: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, tableLayout: 'auto' }}>
-              <thead><tr style={{ background: '#ffff00' }}>
-                <th style={{ padding: '7px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'left', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 3, background: '#ffff00', minWidth: 90, maxWidth: 110 }}>Kategori</th>
-                {pivot.periodes.map(([pk, label]) => (
-                  <th key={pk} style={{ padding: '7px 4px', borderRight: '2px solid #000', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', minWidth: 118 }}>{label}</th>
-                ))}
-                <th style={{ padding: '7px 4px', borderBottom: '2px solid #000', textAlign: 'center', whiteSpace: 'nowrap', minWidth: 130, background: '#ffff00' }}>Total</th>
-              </tr></thead>
-              <tbody>
-                {loadingHistori && <tr><td colSpan={pivot.periodes.length + 2} style={{ padding: 12, textAlign: 'center', color: '#888', borderBottom: '1px solid #000' }}>Loading...</td></tr>}
-                {!loadingHistori && pivot.periodes.length === 0 && <tr><td colSpan={2} style={{ padding: 12, textAlign: 'center', color: '#888', borderBottom: '1px solid #000' }}>Belum ada transaksi di rentang tanggal ini.</td></tr>}
-                {!loadingHistori && pivot.periodes.length > 0 && (
-                  <>
-                    {pivot.katMasuk.map((kat, idx) => {
-                      const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'masuk'), 0)
-                      const bg = idx % 2 === 0 ? '#fff' : '#f8fafc'
-                      return (
-                        <tr key={'m-' + kat}>
-                          <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '1px solid #000', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', position: 'sticky', left: 0, zIndex: 2, background: bg, minWidth: 90, maxWidth: 110 }}>{kat}</td>
-                          {pivot.periodes.map(([pk]) => {
-                            const v = pivot.get(kat, pk, 'masuk')
-                            return <td key={pk} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '1px solid #000', textAlign: 'right', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>
-                          })}
-                          <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#16a34a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: bg, minWidth: 130 }}>{total ? fmt(total) : '-'}</td>
-                        </tr>
-                      )
-                    })}
-                    <tr style={{ background: '#dcfce7', fontWeight: 'bold' }}>
-                      <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#dcfce7', minWidth: 90, maxWidth: 110 }}>Total Masuk</td>
-                      {pivot.totalMasukPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#dcfce7', minWidth: 130 }}>{pivot.totalMasukAll ? fmt(pivot.totalMasukAll) : '-'}</td>
-                    </tr>
-                    {pivot.katKeluar.map((kat, idx) => {
-                      const total = pivot.periodes.reduce((s, [pk]) => s + pivot.get(kat, pk, 'keluar'), 0)
-                      const bg = idx % 2 === 0 ? '#fff' : '#f8fafc'
-                      return (
-                        <tr key={'k-' + kat}>
-                          <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '1px solid #000', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', position: 'sticky', left: 0, zIndex: 2, background: bg, minWidth: 90, maxWidth: 110 }}>{kat}</td>
-                          {pivot.periodes.map(([pk]) => {
-                            const v = pivot.get(kat, pk, 'keluar')
-                            return <td key={pk} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '1px solid #000', textAlign: 'right', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>
-                          })}
-                          <td style={{ padding: '6px 4px', borderBottom: '1px solid #000', textAlign: 'right', fontWeight: 'bold', color: '#dc2626', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: bg, minWidth: 130 }}>{total ? fmt(total) : '-'}</td>
-                        </tr>
-                      )
-                    })}
-                    <tr style={{ background: '#fee2e2', fontWeight: 'bold' }}>
-                      <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#fee2e2', minWidth: 90, maxWidth: 110 }}>Total Keluar</td>
-                      {pivot.totalKeluarPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#fee2e2', minWidth: 130 }}>{pivot.totalKeluarAll ? fmt(pivot.totalKeluarAll) : '-'}</td>
-                    </tr>
-                    <tr style={{ background: '#fef9c3', fontWeight: 'bold' }}>
-                      <td style={{ padding: '6px 6px', borderRight: '2px solid #000', borderBottom: '2px solid #000', whiteSpace: 'nowrap', position: 'sticky', left: 0, zIndex: 2, background: '#fef9c3', minWidth: 90, maxWidth: 110 }}>Selisih</td>
-                      {pivot.selisihPer.map((v, i) => <td key={i} style={{ padding: '6px 4px', borderRight: '1px solid #000', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v ? fmt(v) : '-'}</td>)}
-                      <td style={{ padding: '6px 4px', borderBottom: '2px solid #000', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', background: '#fef9c3', minWidth: 130 }}>{fmt(pivot.totalMasukAll - pivot.totalKeluarAll)}</td>
-                    </tr>
-                  </>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-
         <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Geser tabel ke kanan sampai Total muncul. Pilih kategori di atas untuk filter. Klik kartu / baris untuk Edit & Hapus.</div>
       </div>
     )
@@ -859,7 +941,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 20, fontWeight: '900', color: '#2563eb', letterSpacing: 2, lineHeight: 1, border: '2px solid #2563eb', borderRadius: 8, padding: '4px 10px', background: '#eef2ff' }}>{kodeTampil}</span>
           <div style={{ fontSize: 19, fontWeight: '900', color: '#000', textTransform: 'uppercase', lineHeight: 1.2 }}>{namaTokoKapital}</div>
-          <span style={{ fontSize: 12, color: '#888' }}>Kode Toko</span>
+          <span style={{ fontSize: 12, color: '#888' }}>Pemakaian: {pemakaianMB} MB / {teksBatas}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 16, fontWeight: 'bold', color: '#2563eb', textTransform: 'uppercase' }}>{namaUser}</span>
@@ -913,17 +995,22 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             </div>
           )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya (boleh kosong, hanya judul saja juga bisa disimpan)</label>
-          <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
-            <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 130 }}>Tanggal</div><div style={{ width: 32 }}></div>
-          </div>
-          {tambahItems.map((it, idx) => (
-            <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-              <input value={it.nama} onChange={e => ubahTambahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
-              <input value={it.nominal} onChange={e => ubahTambahItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
-              <input type="date" value={it.tanggal || ''} onChange={e => ubahTambahItem(idx, 'tanggal', e.target.value)} style={{ width: 130, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
-              <button onClick={() => { if (tambahItems.length <= 1) { setTambahItems([{ nama: '', nominal: '', tanggal: '' }]); return } setTambahItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+          <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>Geser ke kanan untuk lihat Nominal ▶</div>
+          <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 4 }}>
+            <div style={{ minWidth: 520 }}>
+              <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
+                <div style={{ width: 130, flexShrink: 0 }}>Tanggal</div><div style={{ flex: 1, minWidth: 160 }}>Barang</div><div style={{ width: 110, flexShrink: 0 }}>Nominal</div><div style={{ width: 32, flexShrink: 0 }}></div>
+              </div>
+              {tambahItems.map((it, idx) => (
+                <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <input type="date" value={it.tanggal || ''} onChange={e => ubahTambahItem(idx, 'tanggal', e.target.value)} style={{ width: 130, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
+                  <input value={it.nama} onChange={e => ubahTambahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, minWidth: 160, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
+                  <input value={it.nominal} onChange={e => ubahTambahItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+                  <button onClick={() => { if (tambahItems.length <= 1) { setTambahItems([{ nama: '', nominal: '', tanggal: '' }]); return } setTambahItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, flexShrink: 0, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
           <button onClick={() => setTambahItems(prev => [...prev, { nama: '', nominal: '', tanggal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
           <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
             <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>{fmt(tambahTotal)}</b>
@@ -956,17 +1043,22 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
             </div>
           )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 'bold', marginTop: 8 }}>Isi Memo - per barang ada nominal-nya (boleh kosong, hanya judul saja juga bisa disimpan)</label>
-          <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
-            <div style={{ flex: 1 }}>Barang</div><div style={{ width: 110 }}>Nominal</div><div style={{ width: 130 }}>Tanggal</div><div style={{ width: 32 }}></div>
-          </div>
-          {editItems.map((it, idx) => (
-            <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-              <input value={it.nama} onChange={e => ubahEditItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1}`} style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
-              <input value={it.nominal} onChange={e => ubahEditItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
-              <input type="date" value={it.tanggal || ''} onChange={e => ubahEditItem(idx, 'tanggal', e.target.value)} style={{ width: 130, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
-              <button onClick={() => { if (editItems.length <= 1) { setEditItems([{ nama: '', nominal: '', tanggal: '' }]); return } setEditItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+          <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>Geser ke kanan untuk lihat Nominal ▶</div>
+          <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 4 }}>
+            <div style={{ minWidth: 520 }}>
+              <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
+                <div style={{ width: 130, flexShrink: 0 }}>Tanggal</div><div style={{ flex: 1, minWidth: 160 }}>Barang</div><div style={{ width: 110, flexShrink: 0 }}>Nominal</div><div style={{ width: 32, flexShrink: 0 }}></div>
+              </div>
+              {editItems.map((it, idx) => (
+                <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <input type="date" value={it.tanggal || ''} onChange={e => ubahEditItem(idx, 'tanggal', e.target.value)} style={{ width: 130, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
+                  <input value={it.nama} onChange={e => ubahEditItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1}`} style={{ flex: 1, minWidth: 160, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
+                  <input value={it.nominal} onChange={e => ubahEditItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+                  <button onClick={() => { if (editItems.length <= 1) { setEditItems([{ nama: '', nominal: '', tanggal: '' }]); return } setEditItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, flexShrink: 0, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
           <button onClick={() => setEditItems(prev => [...prev, { nama: '', nominal: '', tanggal: '' }])} style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, border: '1px dashed #2563eb', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer' }}>+ Tambah Barang</button>
           <div style={{ display: 'flex', justifyContent: 'space-between', background: '#fef9c3', padding: '10px 12px', borderRadius: 8, marginTop: 12 }}>
             <b style={{ fontSize: 14 }}>Total Nominal (otomatis)</b><b style={{ fontSize: 15 }}>{fmt(editTotal)}</b>
@@ -1001,16 +1093,20 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
               style={{ background: selectedMemo?.id === m.id ? '#bfdbfe' : (i % 2 === 0 ? '#ffffff' : '#d9eefb'), border: isOver ? '2px dashed #2563eb' : '1px solid #000', borderRadius: 8, padding: '12px 14px', cursor: 'grab', opacity: isDrag ? 0.5 : 1, touchAction: 'pan-y' }}>
               <div onClick={() => bukaEditMemo(m)}>
                 <div style={{ fontWeight: 'bold', fontSize: 16, color: '#2563eb', textTransform: 'uppercase', lineHeight: 1.3 }}>{m.judul || m.title || m.nama || '-'}</div>
-                {lines.map((line, idx) => {
-                  const p = pecahLine(line)
-                  return (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, lineHeight: 1.5, color: '#111', fontWeight: '600' }}>
-                      <span style={{ flex: 1, minWidth: 0 }}>• {p.nama}</span>
-                      {p.tanggal && <span style={{ fontSize: 13, color: '#2563eb', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtTgl(p.tanggal)}</span>}
-                      {p.nominal && <span style={{ minWidth: 110, textAlign: 'right', whiteSpace: 'nowrap' }}>{p.nominal}</span>}
-                    </div>
-                  )
-                })}
+                <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 2 }}>
+                  <div style={{ minWidth: 460 }}>
+                    {lines.map((line, idx) => {
+                      const p = pecahLine(line)
+                      return (
+                        <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, lineHeight: 1.5, color: '#111', fontWeight: '600' }}>
+                          {p.tanggal && <span style={{ width: 88, flexShrink: 0, fontSize: 13, color: '#2563eb', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtTgl(p.tanggal)}</span>}
+                          <span style={{ flex: 1, minWidth: 160 }}>• {p.nama}</span>
+                          {p.nominal && <span style={{ width: 110, flexShrink: 0, textAlign: 'right', whiteSpace: 'nowrap' }}>{p.nominal}</span>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
                 {adaNominal && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, fontWeight: 'bold', marginTop: 4, borderTop: '1px dashed #ccc', paddingTop: 4 }}>
                     <span style={{ flex: 1 }}>Total:</span>
