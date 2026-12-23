@@ -162,6 +162,34 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const teksBatas = tanpaBatas ? '∞ (Tanpa Batas)' : `${Number(limitRaw)} MB`
   const pemakaianMB = (pemakaianBytes / (1024 * 1024)).toFixed(1)
 
+  // ===== PERINGATAN KALAU KE-TEKAN BACK / KELUAR PAS FORM MASIH KEISI =====
+  const formTrxKotor = showFormTrx && (formAkun !== '' || formJumlah !== '' || formKet.trim() !== '' || formKategori !== '' || formAkunTujuan !== '')
+  const formMemoKotor = showTambahMemo && (tambahJudul.trim() !== '' || tambahItems.some(it => it.nama.trim() !== '' || it.nominal !== '' || it.tanggal !== ''))
+  const formEditMemoKotor = !!selectedMemo && (editJudul.trim() !== '' || editItems.some(it => it.nama.trim() !== '' || it.nominal !== '' || it.tanggal !== ''))
+  const adaFormKotor = formTrxKotor || formMemoKotor || formEditMemoKotor
+  useEffect(() => {
+    if (!adaFormKotor) return
+    function tanyaKeluar(e) { e.preventDefault(); e.returnValue = ''; return '' }
+    window.addEventListener('beforeunload', tanyaKeluar)
+    return () => window.removeEventListener('beforeunload', tanyaKeluar)
+  }, [adaFormKotor])
+  useEffect(() => {
+    if (!adaFormKotor) return
+    window.history.pushState(null, '', window.location.href)
+    function tahanBack() {
+      const yakin = window.confirm('Isian belum disimpan.\nYakin mau keluar? Isian akan hilang.')
+      if (yakin) {
+        setShowFormTrx(false); setEditTrxId(null)
+        setShowTambahMemo(false); setSelectedMemo(null)
+        window.history.back()
+      } else {
+        window.history.pushState(null, '', window.location.href)
+      }
+    }
+    window.addEventListener('popstate', tahanBack)
+    return () => window.removeEventListener('popstate', tahanBack)
+  }, [adaFormKotor])
+
   function namaAkunForm(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? kapital(a.nama) : '-' }
   function saldoAkunForm(akunId) { if (!akunId) return 0; return Number(saldoPerAkun[akunId]) || 0 }
   const saldoAsalForm = saldoAkunForm(formAkun)
@@ -420,7 +448,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   }
   function tutupFormTrx() { setShowFormTrx(false); setEditTrxId(null); setFormJumlah(''); setFormKet('') }
   async function simpanTransaksiDashboard(payload, isUpdate, idUpdate) {
-    // KUNCI: toko_id selalu toko yang dibuka, tidak boleh dari id akun / input lain
     const payloadAman = { ...payload, toko_id: tokoIdNum }
     if (isUpdate) delete payloadAman.toko_id
     let res
