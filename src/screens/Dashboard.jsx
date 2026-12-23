@@ -132,6 +132,8 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const [editTrxId, setEditTrxId] = useState(null)
   const [pemakaianBytes, setPemakaianBytes] = useState(0)
   const [cetakPilihan, setCetakPilihan] = useState('')
+  const [showPeringatanBack, setShowPeringatanBack] = useState(false)
+  const [mauKeluarBeneran, setMauKeluarBeneran] = useState(false)
 
   const tokoIdNum = tokoId ? Number(tokoId) : null
   const hariIni = new Date().toISOString().slice(0, 10)
@@ -162,33 +164,36 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   const teksBatas = tanpaBatas ? '∞ (Tanpa Batas)' : `${Number(limitRaw)} MB`
   const pemakaianMB = (pemakaianBytes / (1024 * 1024)).toFixed(1)
 
-  // ===== PERINGATAN KALAU KE-TEKAN BACK / KELUAR PAS FORM MASIH KEISI =====
-  const formTrxKotor = showFormTrx && (formAkun !== '' || formJumlah !== '' || formKet.trim() !== '' || formKategori !== '' || formAkunTujuan !== '')
-  const formMemoKotor = showTambahMemo && (tambahJudul.trim() !== '' || tambahItems.some(it => it.nama.trim() !== '' || it.nominal !== '' || it.tanggal !== ''))
-  const formEditMemoKotor = !!selectedMemo && (editJudul.trim() !== '' || editItems.some(it => it.nama.trim() !== '' || it.nominal !== '' || it.tanggal !== ''))
-  const adaFormKotor = formTrxKotor || formMemoKotor || formEditMemoKotor
+  // ===== PERINGATAN BACK HP — MODAL SENDIRI, SELALU MUNCUL =====
+  // Begitu Dashboard kebuka, kunci 1 history. Back pertama SELALU munculin modal, tidak langsung keluar.
   useEffect(() => {
-    if (!adaFormKotor) return
-    function tanyaKeluar(e) { e.preventDefault(); e.returnValue = ''; return '' }
-    window.addEventListener('beforeunload', tanyaKeluar)
-    return () => window.removeEventListener('beforeunload', tanyaKeluar)
-  }, [adaFormKotor])
-  useEffect(() => {
-    if (!adaFormKotor) return
-    window.history.pushState(null, '', window.location.href)
+    window.history.pushState({ blokBack: true }, '', window.location.href)
     function tahanBack() {
-      const yakin = window.confirm('Isian belum disimpan.\nYakin mau keluar? Isian akan hilang.')
-      if (yakin) {
-        setShowFormTrx(false); setEditTrxId(null)
-        setShowTambahMemo(false); setSelectedMemo(null)
-        window.history.back()
-      } else {
-        window.history.pushState(null, '', window.location.href)
-      }
+      if (mauKeluarBeneran) return
+      setShowPeringatanBack(true)
+      window.history.pushState({ blokBack: true }, '', window.location.href)
     }
     window.addEventListener('popstate', tahanBack)
     return () => window.removeEventListener('popstate', tahanBack)
-  }, [adaFormKotor])
+  }, [mauKeluarBeneran])
+  // Refresh / tutup tab
+  useEffect(() => {
+    function tanyaKeluar(e) { e.preventDefault(); e.returnValue = ''; return '' }
+    window.addEventListener('beforeunload', tanyaKeluar)
+    return () => window.removeEventListener('beforeunload', tanyaKeluar)
+  }, [])
+  function batalKeluar() {
+    setShowPeringatanBack(false)
+    window.history.pushState({ blokBack: true }, '', window.location.href)
+  }
+  function yakinKeluar() {
+    setShowPeringatanBack(false)
+    setShowFormTrx(false); setEditTrxId(null)
+    setShowTambahMemo(false); setSelectedMemo(null)
+    setSelectedAkun(null); setHistori([])
+    setMauKeluarBeneran(true)
+    setTimeout(() => { window.history.back() }, 80)
+  }
 
   function namaAkunForm(id) { const a = akuns.find(x => String(x.id) === String(id)); return a ? kapital(a.nama) : '-' }
   function saldoAkunForm(akunId) { if (!akunId) return 0; return Number(saldoPerAkun[akunId]) || 0 }
@@ -534,7 +539,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     load()
   }
 
-  // ===== PERHITUNGAN HISTORI — FILTER TANGGAL + SALDO JALAN =====
+  // ===== PERHITUNGAN HISTORI =====
   const isSemua = selectedAkun === 'semua'
   const saldoAwalHistori = histori.filter(t => String(t.tanggal || '').slice(0, 10) < tglMulai).reduce((s, t) => {
     const j = nilai(t)
@@ -560,11 +565,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   })
   const historiDenganSaldoDesc = [...historiDenganSaldo].reverse()
 
-  // ===== PIVOT KATEGORI — DARI FILE LAMA =====
-  function namaKategoriById(id) {
-    if (!id) return '-'
-    return kategoris[id] || '-'
-  }
+  function namaKategoriById(id) { if (!id) return '-'; return kategoris[id] || '-' }
   function labelPeriodeKategori(tanggalStr) {
     if (!tanggalStr) return '-'
     const d = new Date(String(tanggalStr).slice(0, 10) + 'T00:00:00')
@@ -624,7 +625,6 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     return { periodes, katMasuk, katKeluar, semuaKat, get, totalMasukPer, totalKeluarPer, selisihPer, totalMasukAll, totalKeluarAll }
   })()
 
-  // ===== CETAK — IKUT DROPDOWN TAMPILAN (Daftar / Rekening / Kategori) — TANPA INSTALL =====
   function judulCetak() {
     if (tampilanHistori === 'daftar') return 'Daftar Transaksi'
     if (tampilanHistori === 'kategori') return 'Kategori'
@@ -732,19 +732,35 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (val === 'gambar') downloadGambar()
   }
 
+  const modalBack = showPeringatanBack ? (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: '#fff', borderRadius: 14, padding: 20, maxWidth: 360, width: '100%', textAlign: 'center' }}>
+        <div style={{ fontSize: 36 }}>⚠️</div>
+        <b style={{ fontSize: 17, display: 'block', marginTop: 6 }}>Yakin mau keluar?</b>
+        <div style={{ fontSize: 14, color: '#555', marginTop: 6, lineHeight: 1.5 }}>Isian yang belum disimpan akan hilang.<br />Ke-tekan Back HP tidak langsung keluar lagi.</div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+          <button onClick={batalKeluar} style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Batal — Tetap di sini</button>
+          <button onClick={yakinKeluar} style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: '#fee2e2', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Ya, Keluar</button>
+        </div>
+      </div>
+    </div>
+  ) : null
+
   if (!bolehAksesToko && tokoIdNum) {
     return (
       <div style={{ padding: 16, maxWidth: 720, margin: '0 auto', textAlign: 'center' }}>
+        {modalBack}
         <b style={{ fontSize: 15 }}>Kamu tidak punya akses ke toko ini</b>
         <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Silakan pilih toko lain atau hubungi Admin.</div>
       </div>
     )
   }
-  if (loading) return <div style={{ padding: 16, textAlign: 'center', color: '#888' }}>Memuat...</div>
+  if (loading) return <div style={{ padding: 16, textAlign: 'center', color: '#888' }}>Memuat...{modalBack}</div>
 
   if (selectedAkun) {
     return (
       <div style={{ padding: 16, maxWidth: 960, margin: '0 auto' }}>
+        {modalBack}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <span style={{ fontSize: 20, fontWeight: '900', color: '#2563eb', letterSpacing: 2, lineHeight: 1, border: '2px solid #2563eb', borderRadius: 8, padding: '4px 10px', background: '#eef2ff' }}>{kodeTampil}</span>
           <span style={{ fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase' }}>{namaTokoKapital}</span>
@@ -978,6 +994,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: '0 auto' }}>
+      {modalBack}
       <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #000', padding: '12px 14px', marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 20, fontWeight: '900', color: '#2563eb', letterSpacing: 2, lineHeight: 1, border: '2px solid #2563eb', borderRadius: 8, padding: '4px 10px', background: '#eef2ff' }}>{kodeTampil}</span>
