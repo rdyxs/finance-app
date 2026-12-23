@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'APK KUG',
-  description: 'Kelola keuangan dengan gampang',
+  title: 'FINANCE',
+  description: 'Aplikasi Management Keuangan',
   // MATIIN ICON BAWAAN NEXT.JS - BIAR FAVICON DIATUR DARI page.tsx AJA, BUKAN DARI app/icon.png
   icons: null,
 }
