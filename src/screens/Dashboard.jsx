@@ -24,7 +24,7 @@ function formatKetik(str) {
   if (parts.length > 1) return grouped + ',' + parts[1].replace(/[^0-9]/g, '').slice(0, 2)
   return grouped
 }
-function fmt(n) { return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID') }
+function fmt(n) { return (Number(n) || 0).toLocaleString('id-ID') }
 function fmtTgl(s) { if (!s) return '-'; return new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }
 function fmtTglJam(s) { if (!s) return '-'; const d = new Date(s); if (isNaN(d)) return '-'; return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
 function parseIsiKeItems(raw) {
@@ -974,6 +974,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         <button onClick={bukaTambahMemo} style={{ padding: 14, borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>Memo</button>
       </div>
 
+      {/* ===== MEMO — TAMBAH ===== */}
       {showTambahMemo && (
         <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -999,13 +1000,13 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 4 }}>
             <div style={{ minWidth: 520 }}>
               <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
-                <div style={{ width: 130, flexShrink: 0 }}>Tanggal</div><div style={{ flex: 1, minWidth: 160 }}>Barang</div><div style={{ width: 110, flexShrink: 0 }}>Nominal</div><div style={{ width: 32, flexShrink: 0 }}></div>
+                <div style={{ width: 130, flexShrink: 0 }}>Tanggal</div><div style={{ width: 110, flexShrink: 0 }}>Nominal</div><div style={{ flex: 1, minWidth: 160 }}>Barang</div><div style={{ width: 32, flexShrink: 0 }}></div>
               </div>
               {tambahItems.map((it, idx) => (
                 <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                   <input type="date" value={it.tanggal || ''} onChange={e => ubahTambahItem(idx, 'tanggal', e.target.value)} style={{ width: 130, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
-                  <input value={it.nama} onChange={e => ubahTambahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, minWidth: 160, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
                   <input value={it.nominal} onChange={e => ubahTambahItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+                  <input value={it.nama} onChange={e => ubahTambahItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1} - cth: Shopping`} style={{ flex: 1, minWidth: 160, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
                   <button onClick={() => { if (tambahItems.length <= 1) { setTambahItems([{ nama: '', nominal: '', tanggal: '' }]); return } setTambahItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, flexShrink: 0, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
                 </div>
               ))}
@@ -1022,6 +1023,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       )}
 
+      {/* ===== MEMO — EDIT ===== */}
       {selectedMemo && (
         <div style={{ background: '#fff', padding: 14, borderRadius: 10, marginBottom: 12, border: '2px solid #2563eb' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1047,13 +1049,13 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
           <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 4 }}>
             <div style={{ minWidth: 520 }}>
               <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 'bold', color: '#888', marginTop: 6 }}>
-                <div style={{ width: 130, flexShrink: 0 }}>Tanggal</div><div style={{ flex: 1, minWidth: 160 }}>Barang</div><div style={{ width: 110, flexShrink: 0 }}>Nominal</div><div style={{ width: 32, flexShrink: 0 }}></div>
+                <div style={{ width: 130, flexShrink: 0 }}>Tanggal</div><div style={{ width: 110, flexShrink: 0 }}>Nominal</div><div style={{ flex: 1, minWidth: 160 }}>Barang</div><div style={{ width: 32, flexShrink: 0 }}></div>
               </div>
               {editItems.map((it, idx) => (
                 <div key={idx} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                   <input type="date" value={it.tanggal || ''} onChange={e => ubahEditItem(idx, 'tanggal', e.target.value)} style={{ width: 130, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 13 }} />
-                  <input value={it.nama} onChange={e => ubahEditItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1}`} style={{ flex: 1, minWidth: 160, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
                   <input value={it.nominal} onChange={e => ubahEditItem(idx, 'nominal', e.target.value)} placeholder="0" inputMode="decimal" style={{ width: 110, flexShrink: 0, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14, textAlign: 'right' }} />
+                  <input value={it.nama} onChange={e => ubahEditItem(idx, 'nama', e.target.value)} placeholder={`Barang ${idx + 1}`} style={{ flex: 1, minWidth: 160, padding: 10, borderRadius: 8, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: 14 }} />
                   <button onClick={() => { if (editItems.length <= 1) { setEditItems([{ nama: '', nominal: '', tanggal: '' }]); return } setEditItems(prev => prev.filter((_, i) => i !== idx)) }} style={{ width: 32, flexShrink: 0, borderRadius: 8, border: 'none', background: '#fee2e2', fontWeight: 'bold', cursor: 'pointer' }}>✕</button>
                 </div>
               ))}
@@ -1071,6 +1073,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
         </div>
       )}
 
+      {/* ===== MEMO — DAFTAR KARTU ===== */}
       {memos.length === 0 && <div style={{ padding: 12, textAlign: 'center', color: '#888', fontSize: 13, background: '#fff', borderRadius: 8, border: '1px solid #000' }}>Belum ada memo untuk toko ini.</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {memos.map((m, i) => {
@@ -1100,17 +1103,18 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
                       return (
                         <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, lineHeight: 1.5, color: '#111', fontWeight: '600' }}>
                           {p.tanggal && <span style={{ width: 88, flexShrink: 0, fontSize: 13, color: '#2563eb', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtTgl(p.tanggal)}</span>}
-                          <span style={{ flex: 1, minWidth: 160 }}>• {p.nama}</span>
                           {p.nominal && <span style={{ width: 110, flexShrink: 0, textAlign: 'right', whiteSpace: 'nowrap' }}>{p.nominal}</span>}
+                          <span style={{ flex: 1, minWidth: 160 }}>• {p.nama}</span>
                         </div>
                       )
                     })}
                   </div>
                 </div>
                 {adaNominal && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 15, fontWeight: 'bold', marginTop: 4, borderTop: '1px dashed #ccc', paddingTop: 4 }}>
-                    <span style={{ flex: 1 }}>Total:</span>
-                    <span style={{ minWidth: 150, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(nilai(m))}</span>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 15, fontWeight: 'bold', marginTop: 4, borderTop: '1px dashed #ccc', paddingTop: 4 }}>
+                    <span style={{ width: 88, flexShrink: 0, whiteSpace: 'nowrap' }}>Total:</span>
+                    <span style={{ width: 110, flexShrink: 0, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmtAngka(nilai(m))}</span>
+                    <span style={{ flex: 1 }}></span>
                   </div>
                 )}
                 {due && <div style={{ fontSize: 13, fontWeight: 'bold', color: merah ? '#dc2626' : '#666', marginTop: 4 }}>📅 Jatuh tempo: {fmtTgl(due)}{sisa !== null && (sisa < 0 ? ` • Lewat ${Math.abs(sisa)} hari` : sisa === 0 ? ' • Hari ini!' : ` • ${sisa} hari lagi`)}</div>}
