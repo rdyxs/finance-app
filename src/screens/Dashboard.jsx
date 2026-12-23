@@ -278,7 +278,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (!tambahJudul.trim()) return alert('Judul memo belum diisi')
     if (!tokoIdNum) return alert('Pilih toko dulu')
-    const bersih = tambahItems.map(it => ({ nama: it.nama.trim(), nominal: parseNominal(it.nominal), tanggal: (it.tanggal || '').trim() })).filter(it => it.nama !== '')
+    const bersih = tambahItems.map(it => {
+      const nama = it.nama.trim() || (parseNominal(it.nominal) > 0 || (it.tanggal || '').trim() ? 'Barang' : '')
+      return { nama, nominal: parseNominal(it.nominal), tanggal: (it.tanggal || '').trim() }
+    }).filter(it => it.nama !== '' || it.nominal > 0 || it.tanggal !== '')
     const keterangan = bersih.map(itemKeTeks).join('\n')
     const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
     const { error } = await supabase.from('memos').insert([{ judul: tambahJudul.trim(), keterangan, jumlah, toko_id: tokoIdNum, jatuh_tempo: tambahDue || null, ingatkan: tambahIngatkan, ingatkan_hari: Number(tambahIngatkanHari) || 3, urutan: (memos.length || 0) + 1 }])
@@ -310,7 +313,10 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     if (selectedMemo && !memoMilikTokoIni(selectedMemo)) return alert('Memo ini bukan punya toko ini')
     if (!editJudul.trim()) return alert('Judul memo belum diisi')
-    const bersih = editItems.map(it => ({ nama: it.nama.trim(), nominal: parseNominal(it.nominal), tanggal: (it.tanggal || '').trim() })).filter(it => it.nama !== '')
+    const bersih = editItems.map(it => {
+      const nama = it.nama.trim() || (parseNominal(it.nominal) > 0 || (it.tanggal || '').trim() ? 'Barang' : '')
+      return { nama, nominal: parseNominal(it.nominal), tanggal: (it.tanggal || '').trim() }
+    }).filter(it => it.nama !== '' || it.nominal > 0 || it.tanggal !== '')
     const keterangan = bersih.map(itemKeTeks).join('\n')
     const jumlah = bersih.reduce((s, it) => s + it.nominal, 0)
     const { error } = await supabase.from('memos').update({ judul: editJudul.trim(), keterangan, jumlah, jatuh_tempo: editDue || null, ingatkan: editIngatkan, ingatkan_hari: Number(editIngatkanHari) || 3 }).eq('id', selectedMemo.id).eq('toko_id', tokoIdNum)
