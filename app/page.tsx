@@ -27,6 +27,13 @@ function kodeTokoOf(t) {
 function labelToko(t) {
   return kodeTokoOf(t) + ' - ' + kapital(t.nama || t.nama_toko || t.name || `Toko ${t.id}`)
 }
+const BRANDING_DEFAULT = { logo: '', logoImg: '', judul: 'FINANCE', keterangan: 'Aplikasi Management Keuangan' }
+function migrasiBranding(b) {
+  const hasil = { ...BRANDING_DEFAULT, ...(b || {}) }
+  if (hasil.judul === 'APK KUG' || !hasil.judul) hasil.judul = 'FINANCE'
+  if (hasil.keterangan === 'Kelola keuangan dengan gampang' || !hasil.keterangan) hasil.keterangan = 'Aplikasi Management Keuangan'
+  return hasil
+}
 
 export default function Home() {
   const [user, setUser] = useState<any>(null)
@@ -46,7 +53,7 @@ export default function Home() {
   const [transaksiKey, setTransaksiKey] = useState(0)
   const menuRef = useRef(menu)
   menuRef.current = menu
-  const [branding, setBranding] = useState({ logo: '', logoImg: '', judul: 'APK KUG', keterangan: 'Kelola keuangan dengan gampang' })
+  const [branding, setBranding] = useState(BRANDING_DEFAULT)
   const fileLogoRef = useRef<any>(null)
   const [calBulan, setCalBulan] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } })
   const [calTanggal, setCalTanggal] = useState(() => new Date().toISOString().slice(0, 10))
@@ -55,6 +62,16 @@ export default function Home() {
   const [calcPrev, setCalcPrev] = useState<number | null>(null)
   const [calcOp, setCalcOp] = useState<string | null>(null)
   const [calcBaru, setCalcBaru] = useState(true)
+
+  // BARU: Ganti Password Sendiri + Pemakaian MB di Profile
+  const [showGantiPass, setShowGantiPass] = useState(false)
+  const [passLama, setPassLama] = useState('')
+  const [passBaru, setPassBaru] = useState('')
+  const [passBaru2, setPassBaru2] = useState('')
+  const [lagiGantiPass, setLagiGantiPass] = useState(false)
+  const [pemakaianProfileMB, setPemakaianProfileMB] = useState(0)
+  const [limitProfileMB, setLimitProfileMB] = useState<any>(null)
+  const pemakaianProfilePenuh = limitProfileMB != null && pemakaianProfileMB >= limitProfileMB
 
   const toko = tokos.find(t => String(t.id) === String(tokoId)) || null
 
@@ -87,7 +104,7 @@ export default function Home() {
   }
 
   function updateFavicon(logoImg: string, judul: string) {
-    document.title = judul
+    document.title = judul || 'FINANCE'
     document.querySelectorAll("link[rel~='icon'], link[rel='apple-touch-icon'], link[rel='shortcut icon']").forEach(el => el.remove())
     if (!logoImg) return
     const link = document.createElement('link')
@@ -102,11 +119,16 @@ export default function Home() {
       const saved = localStorage.getItem('app_branding')
       if (saved) {
         const b = JSON.parse(saved)
-        const merged = { logo: '', logoImg: '', judul: 'APK KUG', keterangan: 'Kelola keuangan dengan gampang', ...b }
+        const merged = migrasiBranding(b)
+        try { localStorage.setItem('app_branding', JSON.stringify(merged)) } catch {}
         setBranding(merged)
-        updateFavicon(merged.logoImg || '', merged.judul || 'APK KUG')
+        updateFavicon(merged.logoImg || '', merged.judul || 'FINANCE')
+      } else {
+        try { localStorage.setItem('app_branding', JSON.stringify(BRANDING_DEFAULT)) } catch {}
+        setBranding(BRANDING_DEFAULT)
+        document.title = 'FINANCE'
       }
-    } catch {}
+    } catch { document.title = 'FINANCE' }
   }, [])
 
   useEffect(() => {
@@ -115,9 +137,9 @@ export default function Home() {
         const saved = localStorage.getItem('app_branding')
         if (saved) {
           const b = JSON.parse(saved)
-          const merged = { logo: '', logoImg: '', judul: 'APK KUG', keterangan: 'Kelola keuangan dengan gampang', ...b }
+          const merged = migrasiBranding(b)
           setBranding(merged)
-          updateFavicon(merged.logoImg || '', merged.judul || 'APK KUG')
+          updateFavicon(merged.logoImg || '', merged.judul || 'FINANCE')
         }
       } catch {}
     }
@@ -167,6 +189,70 @@ export default function Home() {
     }
     init()
   }, [])
+
+  useEffect(() => {
+    if (!user?.id) return
+    let stop = false
+    async function cekSesi() {
+      try {
+        const { data } = await supabase.from('app_users').select('session_token').eq('id', user.id).maybeSingle()
+        if (stop || !data) return
+        let tokenLokal = null
+        try { tokenLokal = JSON.parse(localStorage.getItem('user') || '{}')?.session_token } catch {}
+        if (data.session_token && tokenLokal && data.session_token !== tokenLokal) {
+          alert('Akun Anda login di device lain. Anda akan logout dari device ini.')
+          try { localStorage.removeItem('user'); localStorage.removeItem('toko_terpilih') } catch {}
+          setUser(null)
+        }
+      } catch {}
+    }
+    cekSesi()
+    const timer = setInterval(cekSesi, 10000)
+    return () => { stop = true; clearInterval(timer) }
+  }, [user?.id])
+
+  // BARU: Hitung Pemakaian MB untuk Profile - hanya toko yang sedang dipakai
+  async function hitungPemakaianProfile() {
+    try {
+      if (!tokoId) { setPemakaianProfileMB(0); setLimitProfileMB(null); return }
+      const t = tokos.find(x => String(x.id) === String(tokoId))
+      setLimitProfileMB(t?.max_storage_mb ?? t?.limit_mb ?? null)
+      let totalByte = 0
+      for (const [jamak, tunggal] of [['transaksis', 'transaksi'], ['memos', 'memo'], ['akuns', 'akun'], ['kategoris', 'kategori']]) {
+        let res = await supabase.from(jamak).select('*').eq('toko_id', tokoId)
+        if (res.error && tunggal) res = await supabase.from(tunggal).select('*').eq('toko_id', tokoId)
+        if (!res.error && res.data) res.data.forEach((row: any) => { totalByte += JSON.stringify(row).length })
+      }
+      setPemakaianProfileMB(Math.round((totalByte / (1024 * 1024)) * 10) / 10)
+    } catch {}
+  }
+  useEffect(() => { if (tokoId) hitungPemakaianProfile() }, [tokoId])
+
+  // BARU: Ganti Password Sendiri
+  async function gantiPasswordSendiri() {
+    if (!passLama.trim()) return alert('Password Lama belum diisi')
+    if (!passBaru.trim()) return alert('Password Baru belum diisi')
+    if (passBaru.trim().length < 4) return alert('Password Baru minimal 4 karakter')
+    if (passBaru.trim() !== passBaru2.trim()) return alert('Ulangi Password Baru tidak sama dengan Password Baru')
+    if (passBaru.trim() === passLama.trim()) return alert('Password Baru harus beda dengan Password Lama')
+    setLagiGantiPass(true)
+    try {
+      const { data: dataUser, error: errAmbil } = await supabase.from('app_users').select('password,pass,kata_sandi').eq('id', user.id).maybeSingle()
+      if (errAmbil) throw new Error(errAmbil.message)
+      const passBenar = dataUser?.password ?? dataUser?.pass ?? dataUser?.kata_sandi ?? ''
+      if (String(passBenar) !== String(passLama.trim())) { alert('Password Lama salah. Coba lagi.'); setLagiGantiPass(false); return }
+      const { error: errUpdate } = await supabase.from('app_users').update({ password: passBaru.trim(), pass: passBaru.trim() }).eq('id', user.id)
+      if (errUpdate) throw new Error(errUpdate.message)
+      try {
+        const ingat = JSON.parse(localStorage.getItem('login_remember') || 'null')
+        if (ingat) { ingat.password = passBaru.trim(); localStorage.setItem('login_remember', JSON.stringify(ingat)) }
+      } catch {}
+      alert('Password berhasil diganti. Silakan login lagi dengan password baru kalau logout.')
+      setShowGantiPass(false)
+      setPassLama(''); setPassBaru(''); setPassBaru2('')
+    } catch (err: any) { alert('Gagal ganti password: ' + (err.message || err)) }
+    setLagiGantiPass(false)
+  }
 
   const allowExitRef = useRef(false)
   useEffect(() => {
@@ -255,6 +341,7 @@ export default function Home() {
       localStorage.removeItem('user')
       localStorage.removeItem('toko_terpilih')
       localStorage.removeItem('menu_terpilih')
+      // JANGAN hapus login_remember di sini - biar Ingat Saya tetap jalan
     } catch {}
     setUser(null)
     setMenu('dashboard')
@@ -305,9 +392,17 @@ export default function Home() {
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f3f4f6', padding: 16 }}>
         <div style={{ width: '100%', maxWidth: 400 }}>
           <div style={{ textAlign: 'center', marginBottom: 16 }}>
-            {branding.logoImg ? <img src={branding.logoImg} alt="Logo" style={{ width: 64, height: 64, objectFit: 'contain' }} /> : null}
-            <div style={{ fontWeight: 'bold', fontSize: 20, color: '#2563eb', textTransform: 'uppercase' }}>{branding.judul}</div>
-            <div style={{ fontSize: 13, color: '#666' }}>{branding.keterangan}</div>
+            {branding.logoImg ? (
+              <img src={branding.logoImg} alt="Logo" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: '50%', border: '3px solid #fff', boxShadow: '0 4px 16px rgba(0,0,0,0.15)', background: '#fff' }} />
+            ) : (
+              <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 34, margin: '0 auto', boxShadow: '0 4px 16px rgba(37,99,235,0.35)', border: '3px solid #fff' }}>👤</div>
+            )}
+            <div style={{ fontWeight: '900', fontSize: 22, color: '#2563eb', textTransform: 'uppercase', letterSpacing: 2, marginTop: 10 }}>
+              {branding.judul || 'FINANCE'}
+            </div>
+            <div style={{ fontSize: 13, color: '#666', marginTop: 2 }}>
+              {branding.keterangan || 'Aplikasi Management Keuangan'}
+            </div>
           </div>
           <Login onLogin={async (u: any) => { const fresh = await ambilProfilFresh(u); setUser(fresh); if (fresh.toko_login_id) setTokoId(fresh.toko_login_id) }} onLoginSuccess={async (u: any) => { const fresh = await ambilProfilFresh(u); setUser(fresh) }} />
         </div>
@@ -325,7 +420,7 @@ export default function Home() {
         <button onClick={() => { setShowCalc(true); setShowCalendar(false); setShowProfile(false); setShowToko(false) }} title="Kalkulator" style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>🧮</button>
         <button onClick={() => { setShowCalendar(true); setShowCalc(false); setShowProfile(false); setShowToko(false) }} title="Kalender" style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>📅</button>
         <button onClick={() => { setShowToko(!showToko); setShowProfile(false); setShowCalendar(false); setShowCalc(false) }} title={toko ? labelToko(toko) : 'Pilih Toko'} style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid #ddd', background: showToko ? '#eef2ff' : '#fff', cursor: 'pointer', fontSize: 18, flexShrink: 0 }}>🏪</button>
-        <button onClick={() => { setShowProfile(!showProfile); setShowToko(false); setShowCalendar(false); setShowCalc(false) }} title="Profil" style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>👤</button>
+        <button onClick={() => { setShowProfile(!showProfile); setShowGantiPass(false); setShowToko(false); setShowCalendar(false); setShowCalc(false) }} title="Profil" style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid #ddd', background: '#fff', fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>👤</button>
       </div>
 
       {showToko && (
@@ -346,12 +441,56 @@ export default function Home() {
       )}
 
       {showProfile && (
-        <div style={{ position: 'fixed', top: 56, right: 12, width: 260, background: '#fff', borderRadius: 12, padding: 12, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #eee', zIndex: 60 }}>
+        <div style={{ position: 'fixed', top: 56, right: 12, width: 280, background: '#fff', borderRadius: 12, padding: 12, boxShadow: '0 8px 24px rgba(0,0,0,0.2)', border: '1px solid #eee', zIndex: 60 }}>
           <b style={{ textTransform: 'uppercase' }}>{String(user.nama || user.email || '').toUpperCase()}</b>
           <div style={{ fontSize: 12, color: '#888' }}>Toko: {toko ? labelToko(toko) : '-'}</div>
           <div style={{ fontSize: 12, color: '#888' }}>Akses Menu: {isAdmin ? 'ADMIN - Semua Menu' : (Object.keys(allowedMenus).join(', ') || 'Tidak ada')}</div>
+
+          <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8, padding: 10, marginTop: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <b style={{ fontSize: 12 }}>💾 Pemakaian Data Toko</b>
+              <button onClick={hitungPemakaianProfile} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 14 }} title="Refresh">↻</button>
+            </div>
+            <div style={{ fontSize: 13, fontWeight: '900', marginTop: 4, color: pemakaianProfilePenuh ? '#dc2626' : '#111' }}>
+              {pemakaianProfileMB.toFixed(1)} MB {limitProfileMB != null ? `/ ${limitProfileMB} MB` : '/ ∞ (Tanpa Batas)'}
+            </div>
+            {limitProfileMB != null ? (
+              <>
+                <div style={{ height: 6, background: '#dbeafe', borderRadius: 99, overflow: 'hidden', marginTop: 6 }}>
+                  <div style={{ width: Math.min(100, Math.round((pemakaianProfileMB / limitProfileMB) * 100)) + '%', height: '100%', background: pemakaianProfilePenuh ? '#dc2626' : (pemakaianProfileMB >= limitProfileMB * 0.8 ? '#f59e0b' : '#2563eb') }} />
+                </div>
+                <div style={{ fontSize: 11, color: pemakaianProfilePenuh ? '#dc2626' : '#666', marginTop: 4, fontWeight: pemakaianProfilePenuh ? 'bold' : 'normal' }}>
+                  {pemakaianProfilePenuh ? '⚠ Kapasitas PENUH - Hubungi Admin' : `Sisa ${(limitProfileMB - pemakaianProfileMB).toFixed(1)} MB (${Math.min(100, Math.round((pemakaianProfileMB / limitProfileMB) * 100))}%)`}
+                </div>
+              </>
+            ) : (
+              <div style={{ fontSize: 11, color: '#666', marginTop: 4 }}>Toko ini tanpa batas kapasitas.</div>
+            )}
+            <div style={{ fontSize: 10, color: '#888', marginTop: 4 }}>Dihitung dari Transaksi + Memo + Akun + Kategori toko ini.</div>
+          </div>
+
+          {!showGantiPass && (
+            <button onClick={() => { setShowGantiPass(true); setPassLama(''); setPassBaru(''); setPassBaru2('') }} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#eef2ff', color: '#2563eb', fontWeight: 'bold', cursor: 'pointer', marginTop: 10 }}>🔑 Ganti Password Sendiri</button>
+          )}
+
+          {showGantiPass && (
+            <div style={{ background: '#f3f4f6', borderRadius: 8, padding: 10, marginTop: 10 }}>
+              <b style={{ fontSize: 13 }}>Ganti Password</b>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 'bold', marginTop: 8 }}>Password Lama</label>
+              <input type="password" value={passLama} onChange={e => setPassLama(e.target.value)} placeholder="" style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #ddd', marginTop: 3, boxSizing: 'border-box' }} />
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 'bold', marginTop: 8 }}>Password Baru</label>
+              <input type="password" value={passBaru} onChange={e => setPassBaru(e.target.value)} placeholder="Minimal 4 karakter" style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #ddd', marginTop: 3, boxSizing: 'border-box' }} />
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 'bold', marginTop: 8 }}>Ulangi Password Baru</label>
+              <input type="password" value={passBaru2} onChange={e => setPassBaru2(e.target.value)} placeholder="" style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #ddd', marginTop: 3, boxSizing: 'border-box' }} />
+              <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+                <button onClick={gantiPasswordSendiri} disabled={lagiGantiPass} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: lagiGantiPass ? '#93c5fd' : '#16a34a', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{lagiGantiPass ? 'Menyimpan...' : 'Simpan'}</button>
+                <button onClick={() => setShowGantiPass(false)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: '#fecdd3', color: '#881337', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+              </div>
+            </div>
+          )}
+
           <button onClick={logout} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', cursor: 'pointer', marginTop: 10 }}>🚪 Logout</button>
-          <button onClick={() => setShowProfile(false)} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#f3f4f6', fontWeight: 'bold', cursor: 'pointer', marginTop: 6 }}>Tutup</button>
+          <button onClick={() => { setShowProfile(false); setShowGantiPass(false) }} style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: '#f3f4f6', fontWeight: 'bold', cursor: 'pointer', marginTop: 6 }}>Tutup</button>
         </div>
       )}
 
@@ -369,6 +508,7 @@ export default function Home() {
             {punyaAkses('memo') && <button onClick={() => pindahMenu('memo')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'memo' ? '#2563eb' : '#f3f4f6', color: menu === 'memo' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📝 Memo</button>}
             {punyaAkses('akun') && <button onClick={() => pindahMenu('akun')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'akun' ? '#2563eb' : '#f3f4f6', color: menu === 'akun' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏦 Akun</button>}
             {punyaAkses('kategori') && <button onClick={() => pindahMenu('kategori')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kategori' ? '#2563eb' : '#f3f4f6', color: menu === 'kategori' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📂 Kategori</button>}
+            {punyaAkses('laporan') && <button onClick={() => pindahMenu('laporan')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'laporan' ? '#2563eb' : '#f3f4f6', color: menu === 'laporan' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>📊 Laporan</button>}
             {punyaAkses('toko') && <button onClick={() => pindahMenu('toko')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'toko' ? '#2563eb' : '#f3f4f6', color: menu === 'toko' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>🏪 Toko</button>}
             {isAdmin && <button onClick={() => pindahMenu('kelolauser')} style={{ padding: 12, borderRadius: 8, border: 'none', background: menu === 'kelolauser' ? '#2563eb' : '#f3f4f6', color: menu === 'kelolauser' ? '#fff' : '#000', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer' }}>👥 User</button>}
             <button onClick={logout} style={{ padding: 12, borderRadius: 8, border: 'none', background: '#fee2e2', color: '#991b1b', fontWeight: 'bold', textAlign: 'left', cursor: 'pointer', marginTop: 16 }}>🚪 Logout</button>
@@ -433,8 +573,41 @@ export default function Home() {
       {menu === 'memo' && <Memo user={user} tokoId={tokoId} toko={toko} readOnly={!menuBisaUbah('memo')} />}
       {menu === 'akun' && <Akun user={user} tokoId={tokoId} toko={toko} readOnly={!menuBisaUbah('akun')} />}
       {menu === 'kategori' && <Kategori user={user} tokoId={tokoId} toko={toko} readOnly={!menuBisaUbah('kategori')} />}
+      {menu === 'laporan' && <LaporanInline user={user} tokoId={tokoId} toko={toko} />}
       {menu === 'toko' && <KelolaToko user={user} tokoId={tokoId} toko={toko} onPilihToko={pilihToko} onTokoChanged={loadTokos} readOnly={!menuBisaUbah('toko')} />}
       {menu === 'kelolauser' && isAdmin && <KelolaUser user={user} tokoId={tokoId} toko={toko} />}
+    </div>
+  )
+}
+
+function LaporanInline({ user, tokoId, toko }: any) {
+  const [trx, setTrx] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const tokoIdNum = tokoId ? Number(tokoId) : null
+  useEffect(() => {
+    async function load() {
+      const isAdminL = String(user?.nama || '').toLowerCase() === 'admin' || String(user?.email || '').toLowerCase() === 'admin'
+      const boleh = isAdminL || (user?.allowed_tokos || []).map((x: any) => String(x)).includes(String(tokoIdNum))
+      if (!tokoIdNum || !boleh) { setTrx([]); setLoading(false); return }
+      setLoading(true)
+      const { data: akuns } = await supabase.from('akuns').select('*').eq('toko_id', tokoIdNum)
+      setTrx(akuns || [])
+      setLoading(false)
+    }
+    load()
+  }, [tokoId])
+  if (loading) return <div style={{ padding: 16 }}>Memuat laporan...</div>
+  return (
+    <div style={{ padding: 16, paddingBottom: 80 }}>
+      <b>Laporan — {toko ? labelToko(toko) : '-'}</b>
+      <div style={{ fontSize: 13, color: '#666', marginTop: 8 }}>Jumlah data: {trx.length}</div>
+      {trx.map((a: any) => (
+        <div key={a.id} style={{ background: '#fff', padding: 10, borderRadius: 8, marginTop: 8, display: 'flex', justifyContent: 'space-between' }}>
+          <span>{a.nama || a.name}</span>
+          <b>{Number(a.saldo || 0).toLocaleString('id-ID')}</b>
+        </div>
+      ))}
+      {trx.length === 0 && <div style={{ color: '#888', fontSize: 13, marginTop: 8 }}>Belum ada data laporan untuk toko ini.</div>}
     </div>
   )
 }
