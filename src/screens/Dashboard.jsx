@@ -382,7 +382,7 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   }
   function tutupHistori() { setSelectedAkun(null); setHistori([]) }
 
-  // ===== FUNGSI TRANSAKSI LAMA — MASUK / KELUAR / PINDAH DANA =====
+  // ===== FUNGSI TRANSAKSI — MASUK / KELUAR / PINDAH DANA (SUDAH DIKUNCI toko_id) =====
   function bukaTambahTrx() {
     if (!bolehAksesToko) return alert('Kamu tidak punya akses ke toko ini')
     setEditTrxId(null)
@@ -420,12 +420,15 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
   }
   function tutupFormTrx() { setShowFormTrx(false); setEditTrxId(null); setFormJumlah(''); setFormKet('') }
   async function simpanTransaksiDashboard(payload, isUpdate, idUpdate) {
+    // KUNCI: toko_id selalu toko yang dibuka, tidak boleh dari id akun / input lain
+    const payloadAman = { ...payload, toko_id: tokoIdNum }
+    if (isUpdate) delete payloadAman.toko_id
     let res
-    if (isUpdate) res = await supabase.from('transaksis').update(payload).eq('id', idUpdate).eq('toko_id', tokoIdNum)
-    else res = await supabase.from('transaksis').insert([payload])
+    if (isUpdate) res = await supabase.from('transaksis').update(payloadAman).eq('id', idUpdate).eq('toko_id', tokoIdNum)
+    else res = await supabase.from('transaksis').insert([payloadAman])
     if (!res.error) return res
     if (errorKolomTidakAda(res.error)) {
-      const bersih = { ...payload }
+      const bersih = { ...payloadAman }
       delete bersih.created_by
       delete bersih.updated_by
       delete bersih.updated_user
@@ -464,11 +467,16 @@ export default function Dashboard({ user, tokoId, toko, onMenu }) {
       if (editTrxId) {
         const { error } = await simpanTransaksiDashboard({ akun_id: Number(formAkun), jenis: 'keluar', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: null, updated_by: userName }, true, editTrxId)
         if (error) return alert(error.message)
+        const adaPasangan = histori.some(x => String(x.keterangan || '') === ket && String(x.jenis).toLowerCase() === 'masuk' && String(x.akun_id) === String(formAkunTujuan) && Number(nilai(x)) === Number(jumlah) && String(x.id) !== String(editTrxId))
+        if (!adaPasangan) {
+          const { error: e2 } = await simpanTransaksiDashboard({ akun_id: Number(formAkunTujuan), jenis: 'masuk', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: null, toko_id: tokoIdNum, created_by: userName, updated_by: userName }, false)
+          if (e2) return alert('Pasangan masuk gagal: ' + e2.message)
+        }
       } else {
         const { error: e1 } = await simpanTransaksiDashboard({ akun_id: Number(formAkun), jenis: 'keluar', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: null, toko_id: tokoIdNum, created_by: userName, updated_by: userName }, false)
         if (e1) return alert(e1.message)
         const { error: e2 } = await simpanTransaksiDashboard({ akun_id: Number(formAkunTujuan), jenis: 'masuk', jumlah, keterangan: ket, tanggal: formTanggal, kategori_id: null, toko_id: tokoIdNum, created_by: userName, updated_by: userName }, false)
-        if (e2) return alert(e2.message)
+        if (e2) return alert('Pindah Dana TIDAK LENGKAP — uang keluar sudah ke-save, tapi masuk gagal: ' + e2.message + '\nJangan tutup, screenshot error ini.')
       }
     } else {
       const payload = { akun_id: Number(formAkun), jenis: formJenis, jumlah, keterangan: kapital(formKet.trim() || '-'), tanggal: formTanggal, kategori_id: formKategori ? Number(formKategori) : null, updated_by: userName }
